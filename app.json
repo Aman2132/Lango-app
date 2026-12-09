@@ -1,25 +1,60 @@
 {
   "expo": {
     "name": "Lango",
-    "slug": "Lango",
+    "slug": "lango",
+    "scheme": "lango",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/images/lango-icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/images/lango-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F172A"
+    },
     "ios": {
+      "bundleIdentifier": "com.lango.app",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.lango.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#0F172A",
+        "foregroundImage": "./assets/images/lango-adaptive.png"
       },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/lango-icon.png"
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Lango to listen to your English pronunciation and conversations.",
+          "speechRecognitionPermission": "Allow Lango to transcribe your speech for real-time pronunciation feedback."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Lango to record your voice so you can play it back and compare your accent."
+        }
+      ],
+      "expo-font",
+      "expo-asset",
+      "expo-status-bar",
+      "./plugins/withWindowsNativeBuild.js",
+      "expo-dev-client"
+    ]
   }
 }
