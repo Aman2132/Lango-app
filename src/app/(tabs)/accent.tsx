@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useMemo, useState } from "react";
 import {
   Pressable,
@@ -18,7 +19,12 @@ import { useSpeechCapture } from "../../hooks/useSpeechCapture";
 import { ACCENT_DRILLS, ACCENT_PROFILES } from "../../lib/accentDrills";
 import { analyzeShadowingAttempt } from "../../lib/pronunciation";
 import { openAndroidVoiceDownloader } from "../../lib/speechService";
-import { COLORS, RADII, SHADOWS, SPACING } from "../../theme/tokens";
+import {
+  getThemeShadows,
+  RADII,
+  SPACING,
+  type ThemeColors,
+} from "../../theme/tokens";
 import type { DrillCategory, PronunciationReport } from "../../types/lango";
 
 const CATEGORIES: { id: DrillCategory; label: string }[] = [
@@ -36,12 +42,20 @@ export default function AccentStudioScreen() {
     settings,
     activeVoice,
     isSpeaking,
+    colors,
+    isDark,
     setAccent,
     speak,
     stopSpeech,
     refreshVoices,
     recordSpeechPractice,
   } = useLango();
+
+  const shadows = useMemo(
+    () => getThemeShadows(isDark ? "dark" : "light"),
+    [isDark],
+  );
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [category, setCategory] = useState<DrillCategory>("all");
   const [drillIndex, setDrillIndex] = useState(0);
@@ -159,6 +173,42 @@ export default function AccentStudioScreen() {
         >
           {ACCENT_PROFILES.map((profile) => {
             const active = profile.id === settings.accent;
+            if (active) {
+              return (
+                <Pressable
+                  key={profile.id}
+                  onPress={() => {
+                    setAccent(profile.id);
+                    void speak(profile.sampleSentence, { rate: 0.92 });
+                  }}
+                  style={shadows.floating}
+                >
+                  <LinearGradient
+                    colors={colors.heroGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.accentCard, styles.accentCardActive]}
+                  >
+                    <View style={styles.accentTop}>
+                      <Text style={styles.accentFlag}>{profile.flag}</Text>
+                      <Text style={[styles.accentShort, styles.accentShortActive]}>
+                        {profile.shortLabel}
+                      </Text>
+                    </View>
+                    <Text style={[styles.accentName, styles.accentNameActive]}>
+                      {profile.label}
+                    </Text>
+                    <Text
+                      style={[styles.accentDesc, styles.accentDescActive]}
+                      numberOfLines={2}
+                    >
+                      {profile.description}
+                    </Text>
+                  </LinearGradient>
+                </Pressable>
+              );
+            }
+
             return (
               <Pressable
                 key={profile.id}
@@ -166,38 +216,14 @@ export default function AccentStudioScreen() {
                   setAccent(profile.id);
                   void speak(profile.sampleSentence, { rate: 0.92 });
                 }}
-                style={[
-                  styles.accentCard,
-                  active && styles.accentCardActive,
-                  SHADOWS.card,
-                ]}
+                style={[styles.accentCard, shadows.card]}
               >
                 <View style={styles.accentTop}>
                   <Text style={styles.accentFlag}>{profile.flag}</Text>
-                  <Text
-                    style={[
-                      styles.accentShort,
-                      active && styles.accentShortActive,
-                    ]}
-                  >
-                    {profile.shortLabel}
-                  </Text>
+                  <Text style={styles.accentShort}>{profile.shortLabel}</Text>
                 </View>
-                <Text
-                  style={[
-                    styles.accentName,
-                    active && styles.accentNameActive,
-                  ]}
-                >
-                  {profile.label}
-                </Text>
-                <Text
-                  style={[
-                    styles.accentDesc,
-                    active && styles.accentDescActive,
-                  ]}
-                  numberOfLines={2}
-                >
+                <Text style={styles.accentName}>{profile.label}</Text>
+                <Text style={styles.accentDesc} numberOfLines={2}>
                   {profile.description}
                 </Text>
               </Pressable>
@@ -206,7 +232,7 @@ export default function AccentStudioScreen() {
         </ScrollView>
 
         {/* Voice Engine & Android Neural Voice Downloader */}
-        <View style={[styles.voiceCard, SHADOWS.card]}>
+        <View style={[styles.voiceCard, shadows.card]}>
           <View style={styles.voiceCardRow}>
             <View style={styles.voiceCardInfo}>
               <Text style={styles.voiceCardTitle}>
@@ -223,7 +249,7 @@ export default function AccentStudioScreen() {
               <Ionicons
                 name="cloud-download-outline"
                 size={16}
-                color={COLORS.surface}
+                color={colors.onPrimary}
               />
               <Text style={styles.downloadBtnText}>Get Voices</Text>
             </Pressable>
@@ -247,9 +273,7 @@ export default function AccentStudioScreen() {
                 onPress={() => handleCategoryChange(cat.id)}
                 style={[styles.catPill, active && styles.catPillActive]}
               >
-                <Text
-                  style={[styles.catText, active && styles.catTextActive]}
-                >
+                <Text style={[styles.catText, active && styles.catTextActive]}>
                   {cat.label}
                 </Text>
               </Pressable>
@@ -258,7 +282,7 @@ export default function AccentStudioScreen() {
         </ScrollView>
 
         {/* Shadowing Drill Card */}
-        <View style={[styles.drillCard, SHADOWS.card]}>
+        <View style={[styles.drillCard, shadows.card]}>
           <View style={styles.drillTopRow}>
             <View style={styles.focusBadge}>
               <Text style={styles.focusBadgeText}>
@@ -291,7 +315,11 @@ export default function AccentStudioScreen() {
               onPress={() => void speak(activeDrill.phrase, { rate: 0.95 })}
               style={styles.listenBtn}
             >
-              <Ionicons name="volume-high" size={18} color={COLORS.primaryDark} />
+              <Ionicons
+                name="volume-high"
+                size={18}
+                color={colors.primaryText}
+              />
               <Text style={styles.listenBtnText}>Listen</Text>
             </Pressable>
 
@@ -302,7 +330,7 @@ export default function AccentStudioScreen() {
               <Ionicons
                 name="hourglass-outline"
                 size={18}
-                color={COLORS.primaryDark}
+                color={colors.primaryText}
               />
               <Text style={styles.listenBtnText}>Slow 0.68x</Text>
             </Pressable>
@@ -317,14 +345,14 @@ export default function AccentStudioScreen() {
             style={({ pressed }) => [
               styles.shadowBtn,
               isListening && styles.shadowBtnListening,
-              SHADOWS.floating,
+              shadows.floating,
               pressed && styles.pressed,
             ]}
           >
             <Ionicons
               name={isListening ? "stop-circle" : "mic"}
               size={22}
-              color={COLORS.surface}
+              color={colors.onPrimary}
             />
             <Text style={styles.shadowBtnText}>
               {isListening ? "Stop & Score Attempt" : "Shadow & Score"}
@@ -366,7 +394,7 @@ export default function AccentStudioScreen() {
                 value={manualText}
                 onChangeText={setManualText}
                 placeholder="Type phrase attempt to check scoring..."
-                placeholderTextColor={COLORS.inkSoft}
+                placeholderTextColor={colors.inkSoft}
                 style={styles.manualInput}
               />
               <Pressable
@@ -397,7 +425,7 @@ export default function AccentStudioScreen() {
               onPress={() => handleNextDrill(-1)}
               style={styles.navBtn}
             >
-              <Ionicons name="arrow-back" size={16} color={COLORS.ink} />
+              <Ionicons name="arrow-back" size={16} color={colors.ink} />
               <Text style={styles.navBtnText}>Previous</Text>
             </Pressable>
             <Pressable
@@ -405,7 +433,7 @@ export default function AccentStudioScreen() {
               style={styles.navBtn}
             >
               <Text style={styles.navBtnText}>Next Drill</Text>
-              <Ionicons name="arrow-forward" size={16} color={COLORS.ink} />
+              <Ionicons name="arrow-forward" size={16} color={colors.ink} />
             </Pressable>
           </View>
         </View>
@@ -414,355 +442,363 @@ export default function AccentStudioScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  scrollContent: {
-    padding: SPACING.lg,
-    paddingBottom: SPACING.xxl,
-    gap: SPACING.md,
-  },
-  pageTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  pageSub: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    marginTop: -6,
-  },
-  accentRow: {
-    gap: SPACING.sm + 2,
-    paddingVertical: 2,
-  },
-  accentCard: {
-    width: 175,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 4,
-  },
-  accentCardActive: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
-  },
-  accentTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  accentFlag: {
-    fontSize: 22,
-  },
-  accentShort: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: COLORS.inkSoft,
-    backgroundColor: COLORS.surfaceMuted,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
-  },
-  accentShortActive: {
-    backgroundColor: COLORS.primary,
-    color: COLORS.surface,
-  },
-  accentName: {
-    fontSize: 14.5,
-    fontWeight: "800",
-    color: COLORS.ink,
-    marginTop: 2,
-  },
-  accentNameActive: {
-    color: COLORS.surface,
-  },
-  accentDesc: {
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: COLORS.inkMuted,
-  },
-  accentDescActive: {
-    color: "#CBD5E1",
-  },
-  voiceCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 8,
-  },
-  voiceCardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.sm,
-  },
-  voiceCardInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  voiceCardTitle: {
-    fontSize: 13.5,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  voiceCardSub: {
-    fontSize: 12,
-    color: COLORS.inkMuted,
-  },
-  downloadBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: COLORS.indigo,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADII.pill,
-  },
-  downloadBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.surface,
-  },
-  downloadNote: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.indigo,
-    backgroundColor: COLORS.indigoSoft,
-    padding: SPACING.sm,
-    borderRadius: RADII.sm,
-  },
-  catRow: {
-    gap: 8,
-  },
-  catPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  catPillActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  catText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.inkMuted,
-  },
-  catTextActive: {
-    color: COLORS.surface,
-  },
-  drillCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.sm + 2,
-  },
-  drillTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  focusBadge: {
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADII.pill,
-  },
-  focusBadgeText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: COLORS.accent,
-  },
-  drillCounter: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.inkSoft,
-  },
-  drillTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.inkMuted,
-  },
-  drillPhrase: {
-    fontSize: 21,
-    fontWeight: "800",
-    color: COLORS.ink,
-    lineHeight: 28,
-  },
-  stressGuide: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: COLORS.accent,
-    lineHeight: 20,
-  },
-  ipaText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.indigo,
-  },
-  tipBox: {
-    backgroundColor: COLORS.bg,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 5,
-  },
-  tipBoxTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: COLORS.ink,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  tipBoxBody: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: COLORS.inkMuted,
-  },
-  accentNote: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    fontWeight: "600",
-    color: COLORS.primaryDark,
-    marginTop: 2,
-  },
-  controlsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  listenBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  listenBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.primaryDark,
-  },
-  shadowBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: RADII.md,
-    paddingVertical: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  shadowBtnListening: {
-    backgroundColor: COLORS.accent,
-  },
-  shadowBtnText: {
-    fontSize: 15.5,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  listeningBox: {
-    backgroundColor: COLORS.accentSoft,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    alignItems: "center",
-    gap: 6,
-  },
-  interimText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.ink,
-    textAlign: "center",
-  },
-  errorText: {
-    fontSize: 12.5,
-    color: COLORS.warning,
-    fontWeight: "600",
-  },
-  manualToggle: {
-    alignSelf: "center",
-    paddingVertical: 2,
-  },
-  manualToggleText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.inkSoft,
-    textDecorationLine: "underline",
-  },
-  manualRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  manualInput: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-    borderRadius: RADII.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 13.5,
-    color: COLORS.ink,
-  },
-  manualCheckBtn: {
-    backgroundColor: COLORS.ink,
-    borderRadius: RADII.sm,
-    paddingHorizontal: 14,
-    justifyContent: "center",
-  },
-  manualCheckText: {
-    color: COLORS.surface,
-    fontWeight: "700",
-    fontSize: 13,
-  },
-  resultSection: {
-    gap: 4,
-  },
-  heardLabel: {
-    fontSize: 12.5,
-    color: COLORS.inkMuted,
-  },
-  heardText: {
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  navRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 4,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-  },
-  navBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADII.sm,
-    backgroundColor: COLORS.surfaceMuted,
-  },
-  navBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-});
+function createStyles(colors: ThemeColors, isDark: boolean) {
+  return StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    scrollContent: {
+      padding: SPACING.lg,
+      paddingBottom: SPACING.xxl,
+      gap: SPACING.md,
+    },
+    pageTitle: {
+      fontSize: 25,
+      fontWeight: "800",
+      color: colors.ink,
+      letterSpacing: -0.3,
+    },
+    pageSub: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      marginTop: -6,
+    },
+    accentRow: {
+      gap: SPACING.sm + 2,
+      paddingVertical: 2,
+    },
+    accentCard: {
+      width: 178,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.lg,
+      padding: SPACING.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 4,
+    },
+    accentCardActive: {
+      borderColor: colors.primary,
+    },
+    accentTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    accentFlag: {
+      fontSize: 22,
+    },
+    accentShort: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.inkMuted,
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: RADII.pill,
+    },
+    accentShortActive: {
+      backgroundColor: colors.primary,
+      color: colors.onPrimary,
+    },
+    accentName: {
+      fontSize: 14.5,
+      fontWeight: "800",
+      color: colors.ink,
+      marginTop: 2,
+    },
+    accentNameActive: {
+      color: "#FFFFFF",
+    },
+    accentDesc: {
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: colors.inkMuted,
+    },
+    accentDescActive: {
+      color: "#CBD5E1",
+    },
+    voiceCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.lg,
+      padding: SPACING.md,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(129,140,248,0.28)" : colors.border,
+      gap: 8,
+    },
+    voiceCardRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: SPACING.sm,
+    },
+    voiceCardInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    voiceCardTitle: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    voiceCardSub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    downloadBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.indigo,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: RADII.pill,
+    },
+    downloadBtnText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.onPrimary,
+    },
+    downloadNote: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.indigoText,
+      backgroundColor: colors.indigoSoft,
+      padding: SPACING.sm,
+      borderRadius: RADII.sm,
+    },
+    catRow: {
+      gap: 8,
+    },
+    catPill: {
+      paddingHorizontal: 13,
+      paddingVertical: 7,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    catPillActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    catText: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.inkMuted,
+    },
+    catTextActive: {
+      color: colors.onPrimary,
+    },
+    drillCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.xl,
+      padding: SPACING.lg,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      gap: SPACING.sm + 2,
+    },
+    drillTopRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    focusBadge: {
+      backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(251,146,60,0.28)" : "#FED7AA",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: RADII.pill,
+    },
+    focusBadgeText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.accentText,
+    },
+    drillCounter: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.inkSoft,
+    },
+    drillTitle: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.inkMuted,
+    },
+    drillPhrase: {
+      fontSize: 21,
+      fontWeight: "800",
+      color: colors.ink,
+      lineHeight: 28,
+    },
+    stressGuide: {
+      fontSize: 13.5,
+      fontWeight: "700",
+      color: colors.accentText,
+      lineHeight: 20,
+    },
+    ipaText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.indigoText,
+    },
+    tipBox: {
+      backgroundColor: colors.bgElevated,
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 5,
+    },
+    tipBoxTitle: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.ink,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    tipBoxBody: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: colors.inkMuted,
+    },
+    accentNote: {
+      fontSize: 12.5,
+      lineHeight: 18,
+      fontWeight: "600",
+      color: colors.primaryText,
+      marginTop: 2,
+    },
+    controlsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    listenBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(20,184,166,0.28)" : "#99F6E4",
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: RADII.pill,
+    },
+    listenBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.primaryText,
+    },
+    shadowBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: RADII.md,
+      paddingVertical: 14,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    shadowBtnListening: {
+      backgroundColor: colors.accent,
+    },
+    shadowBtnText: {
+      fontSize: 15.5,
+      fontWeight: "800",
+      color: colors.onPrimary,
+    },
+    pressed: {
+      opacity: 0.86,
+    },
+    listeningBox: {
+      backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(251,146,60,0.3)" : "#FED7AA",
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      alignItems: "center",
+      gap: 6,
+    },
+    interimText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.ink,
+      textAlign: "center",
+    },
+    errorText: {
+      fontSize: 12.5,
+      color: colors.warningText,
+      fontWeight: "600",
+    },
+    manualToggle: {
+      alignSelf: "center",
+      paddingVertical: 2,
+    },
+    manualToggleText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.inkSoft,
+      textDecorationLine: "underline",
+    },
+    manualRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    manualInput: {
+      flex: 1,
+      backgroundColor: colors.bgElevated,
+      borderRadius: RADII.sm,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      fontSize: 13.5,
+      color: colors.ink,
+    },
+    manualCheckBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: RADII.sm,
+      paddingHorizontal: 14,
+      justifyContent: "center",
+    },
+    manualCheckText: {
+      color: colors.onPrimary,
+      fontWeight: "700",
+      fontSize: 13,
+    },
+    resultSection: {
+      gap: 4,
+    },
+    heardLabel: {
+      fontSize: 12.5,
+      color: colors.inkMuted,
+    },
+    heardText: {
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    navRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 4,
+      paddingTop: SPACING.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    navBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: RADII.sm,
+      backgroundColor: colors.surfaceMuted,
+    },
+    navBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+  });
+}

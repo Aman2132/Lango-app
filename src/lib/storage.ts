@@ -15,8 +15,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   accent: "en-US",
   voiceId: null,
   speechRate: 0.92,
-  autoListen: false,
+  autoListen: true,
   geminiApiKey: "",
+  themeMode: "dark",
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {
@@ -189,7 +190,18 @@ export async function loadSettings(): Promise<UserSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<UserSettings>) };
+    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    if (!parsed.themeMode) {
+      const upgraded: UserSettings = {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        autoListen: true,
+        themeMode: "dark",
+      };
+      void saveSettings(upgraded);
+      return upgraded;
+    }
+    return { ...DEFAULT_SETTINGS, ...parsed };
   } catch {
     return DEFAULT_SETTINGS;
   }

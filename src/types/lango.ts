@@ -1,3 +1,5 @@
+export type ThemeMode = "dark" | "light";
+
 export type AccentId = "en-US" | "en-GB" | "en-AU" | "en-CA";
 
 export interface AccentProfile {
@@ -141,6 +143,7 @@ export interface UserSettings {
   speechRate: number;
   autoListen: boolean;
   geminiApiKey: string;
+  themeMode: ThemeMode;
 }
 
 export interface UserProgress {

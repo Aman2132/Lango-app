@@ -12,20 +12,31 @@ export interface SpeechCaptureResult {
   audioUri?: string;
 }
 
+export type SpeechSessionEndReason =
+  | "result"
+  | "no-speech"
+  | "aborted"
+  | "error";
+
 interface UseSpeechCaptureOptions {
   lang: AccentId;
   persistAudio?: boolean;
+  silentOnNoSpeech?: boolean;
   onFinalResult: (result: SpeechCaptureResult) => void;
+  onSessionEnd?: (reason: SpeechSessionEndReason) => void;
 }
 
 /**
  * Shared hook wrapping `expo-speech-recognition` with platform availability checks,
- * permission handling, live interim transcript + volume metering, and optional audio recording.
+ * permission handling, live interim transcript + volume metering, optional audio recording,
+ * and continuous live-conversation session lifecycle hooks.
  */
 export function useSpeechCapture({
   lang,
   persistAudio = true,
+  silentOnNoSpeech = false,
   onFinalResult,
+  onSessionEnd,
 }: UseSpeechCaptureOptions) {
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
@@ -40,20 +51,32 @@ export function useSpeechCapture({
   });
 
   const activeSessionRef = useRef(false);
+  const hadFinalResultRef = useRef(false);
   const latestAudioUriRef = useRef<string | undefined>(undefined);
   const pendingResultRef = useRef<Omit<SpeechCaptureResult, "audioUri"> | null>(
     null,
   );
   const flushedRef = useRef(false);
   const onFinalRef = useRef(onFinalResult);
+  const onSessionEndRef = useRef(onSessionEnd);
+  const silentOnNoSpeechRef = useRef(silentOnNoSpeech);
 
   useEffect(() => {
     onFinalRef.current = onFinalResult;
   }, [onFinalResult]);
 
+  useEffect(() => {
+    onSessionEndRef.current = onSessionEnd;
+  }, [onSessionEnd]);
+
+  useEffect(() => {
+    silentOnNoSpeechRef.current = silentOnNoSpeech;
+  }, [silentOnNoSpeech]);
+
   const flushIfReady = useCallback(() => {
     if (flushedRef.current || !pendingResultRef.current) return;
     flushedRef.current = true;
+    hadFinalResultRef.current = true;
     const payload: SpeechCaptureResult = {
       ...pendingResultRef.current,
       audioUri: latestAudioUriRef.current,
@@ -111,9 +134,12 @@ export function useSpeechCapture({
   useSpeechRecognitionEvent("end", () => {
     if (!activeSessionRef.current) return;
     flushIfReady();
+    const gotResult = hadFinalResultRef.current;
     activeSessionRef.current = false;
     setIsListening(false);
     setVolume(0);
+    setInterimTranscript("");
+    onSessionEndRef.current?.(gotResult ? "result" : "no-speech");
   });
 
   useSpeechRecognitionEvent("error", (event) => {
@@ -121,13 +147,27 @@ export function useSpeechCapture({
     activeSessionRef.current = false;
     setIsListening(false);
     setVolume(0);
+    setInterimTranscript("");
 
-    if (event.error === "no-speech" || event.error === "speech-timeout") {
-      setErrorMessage("Didn't catch any speech. Tap the mic and speak clearly.");
+    if (
+      event.error === "no-speech" ||
+      event.error === "speech-timeout" ||
+      event.error === "busy" ||
+      event.error === "too-many-requests"
+    ) {
+      if (!silentOnNoSpeechRef.current) {
+        setErrorMessage(
+          "Didn't catch any speech. Tap the mic and speak clearly.",
+        );
+      }
+      onSessionEndRef.current?.("no-speech");
+    } else if (event.error === "aborted") {
+      onSessionEndRef.current?.("aborted");
     } else if (event.error === "not-allowed") {
       setErrorMessage(
         "Microphone permission is required. Enable Mic access in Settings or use keyboard input.",
       );
+      onSessionEndRef.current?.("error");
     } else if (
       event.error === "service-not-allowed" ||
       event.error === "language-not-supported"
@@ -136,10 +176,12 @@ export function useSpeechCapture({
       setErrorMessage(
         "Live speech recognition isn't available on this device/browser. You can still type or tap quick replies below!",
       );
-    } else if (event.error !== "aborted") {
+      onSessionEndRef.current?.("error");
+    } else {
       setErrorMessage(
         event.message || "Speech recognition paused. Please try again.",
       );
+      onSessionEndRef.current?.("error");
     }
   });
 
@@ -149,6 +191,7 @@ export function useSpeechCapture({
     pendingResultRef.current = null;
     latestAudioUriRef.current = undefined;
     flushedRef.current = false;
+    hadFinalResultRef.current = false;
 
     try {
       const available = ExpoSpeechRecognitionModule.isRecognitionAvailable();
@@ -160,8 +203,11 @@ export function useSpeechCapture({
         return false;
       }
 
-      const permission =
-        await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      const existingPermission =
+        await ExpoSpeechRecognitionModule.getPermissionsAsync();
+      const permission = existingPermission.granted
+        ? existingPermission
+        : await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
         setErrorMessage(
           "Microphone permission denied. Grant mic permission or type below.",
@@ -212,6 +258,22 @@ export function useSpeechCapture({
     }
   }, []);
 
+  const abortListening = useCallback(() => {
+    activeSessionRef.current = false;
+    pendingResultRef.current = null;
+    latestAudioUriRef.current = undefined;
+    flushedRef.current = false;
+    hadFinalResultRef.current = false;
+    setIsListening(false);
+    setVolume(0);
+    setInterimTranscript("");
+    try {
+      ExpoSpeechRecognitionModule.abort();
+    } catch {
+      // Ignore abort errors when idle.
+    }
+  }, []);
+
   const clearError = useCallback(() => setErrorMessage(null), []);
 
   useEffect(() => {
@@ -235,6 +297,7 @@ export function useSpeechCapture({
     recognitionAvailable,
     startListening,
     stopListening,
+    abortListening,
     clearError,
   };
 }

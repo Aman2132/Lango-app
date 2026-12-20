@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { getThemeColors, type ThemeColors } from "../theme/tokens.ts";
 import type {
   AccentId,
   PronunciationReport,
@@ -38,6 +39,9 @@ interface LangoContextValue {
   voices: VoiceOption[];
   activeVoice: VoiceOption | undefined;
   isSpeaking: boolean;
+  colors: ThemeColors;
+  isDark: boolean;
+  toggleTheme: () => void;
   refreshVoices: () => Promise<VoiceOption[]>;
   updateSettings: (patch: Partial<UserSettings>) => void;
   setAccent: (accent: AccentId) => void;
@@ -108,6 +112,23 @@ export function LangoProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const isDark = settings.themeMode !== "light";
+  const colors = useMemo(
+    () => getThemeColors(settings.themeMode ?? "dark"),
+    [settings.themeMode],
+  );
+
+  const toggleTheme = useCallback(() => {
+    setSettings((prev) => {
+      const next: UserSettings = {
+        ...prev,
+        themeMode: prev.themeMode === "light" ? "dark" : "light",
+      };
+      void saveSettings(next);
+      return next;
+    });
+  }, []);
+
   const setAccent = useCallback(
     (accent: AccentId) => {
       const bestForAccent = pickBestVoiceForAccent(voices, accent, null);
@@ -139,7 +160,10 @@ export function LangoProvider({ children }: { children: React.ReactNode }) {
           override?.onDone?.();
         },
         onStopped: () => setIsSpeaking(false),
-        onError: () => setIsSpeaking(false),
+        onError: () => {
+          setIsSpeaking(false);
+          override?.onDone?.();
+        },
       });
     },
     [activeVoice?.identifier, settings.accent, settings.speechRate],
@@ -212,6 +236,9 @@ export function LangoProvider({ children }: { children: React.ReactNode }) {
       voices,
       activeVoice,
       isSpeaking,
+      colors,
+      isDark,
+      toggleTheme,
       refreshVoices,
       updateSettings,
       setAccent,
@@ -230,6 +257,9 @@ export function LangoProvider({ children }: { children: React.ReactNode }) {
       voices,
       activeVoice,
       isSpeaking,
+      colors,
+      isDark,
+      toggleTheme,
       refreshVoices,
       updateSettings,
       setAccent,

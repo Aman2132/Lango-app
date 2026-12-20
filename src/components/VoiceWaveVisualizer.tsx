@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
-import { COLORS, RADII } from "../theme/tokens";
+import { useLango } from "../context/LangoContext";
+import { RADII } from "../theme/tokens";
 
 interface VoiceWaveVisualizerProps {
   active: boolean;
@@ -18,6 +19,7 @@ export function VoiceWaveVisualizer({
   volume = 0,
   color,
 }: VoiceWaveVisualizerProps) {
+  const { colors } = useLango();
   const [animations] = useState(() =>
     BAR_WEIGHTS.map(() => new Animated.Value(0.24)),
   );
@@ -75,10 +77,10 @@ export function VoiceWaveVisualizer({
   const barColor =
     color ??
     (mode === "listening"
-      ? COLORS.accent
+      ? colors.accent
       : mode === "speaking"
-        ? COLORS.primary
-        : COLORS.border);
+        ? colors.primary
+        : colors.borderStrong);
 
   return (
     <View style={styles.container} accessibilityLabel="Voice activity meter">

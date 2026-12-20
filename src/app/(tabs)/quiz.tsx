@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -19,16 +19,44 @@ import {
   getQuizCategoryMeta,
   QUIZ_CATEGORIES,
 } from "../../lib/quizBank";
-import { COLORS, RADII, SHADOWS, SPACING } from "../../theme/tokens";
+import {
+  getThemeShadows,
+  RADII,
+  SPACING,
+  type ThemeColors,
+} from "../../theme/tokens";
 import type {
   PronunciationReport,
   QuizCategory,
   QuizQuestion,
 } from "../../types/lango";
 
+/** Converts a hex color into a translucent rgba background for dark mode badges. */
+function hexWithAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return `rgba(20, 184, 166, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export default function QuizScreen() {
-  const { progress, settings, speak, stopSpeech, recordQuizResult } =
-    useLango();
+  const {
+    progress,
+    settings,
+    colors,
+    isDark,
+    speak,
+    stopSpeech,
+    recordQuizResult,
+  } = useLango();
+
+  const shadows = useMemo(
+    () => getThemeShadows(isDark ? "dark" : "light"),
+    [isDark],
+  );
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [activeCategory, setActiveCategory] = useState<QuizCategory | null>(
     null,
@@ -163,14 +191,14 @@ export default function QuizScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.hubHeader}>
-            <View>
+            <View style={styles.hubHeaderText}>
               <Text style={styles.pageTitle}>Fun English Quizzes</Text>
               <Text style={styles.pageSub}>
                 Train your ear, sharpen vocabulary, and earn XP
               </Text>
             </View>
             <View style={styles.xpPill}>
-              <Ionicons name="trophy" size={15} color={COLORS.accent} />
+              <Ionicons name="trophy" size={15} color={colors.accent} />
               <Text style={styles.xpPillText}>
                 {progress.quizzesCompleted} done
               </Text>
@@ -185,14 +213,18 @@ export default function QuizScreen() {
                 onPress={() => startQuiz(cat.id)}
                 style={({ pressed }) => [
                   styles.catCard,
-                  SHADOWS.card,
+                  shadows.card,
                   pressed && styles.pressed,
                 ]}
               >
                 <View
                   style={[
                     styles.catIconBox,
-                    { backgroundColor: cat.softColor },
+                    {
+                      backgroundColor: isDark
+                        ? hexWithAlpha(cat.color, 0.2)
+                        : cat.softColor,
+                    },
                   ]}
                 >
                   <Ionicons
@@ -218,7 +250,7 @@ export default function QuizScreen() {
                   <Ionicons
                     name="chevron-forward"
                     size={18}
-                    color={COLORS.inkSoft}
+                    color={colors.inkSoft}
                   />
                 </View>
               </Pressable>
@@ -238,9 +270,9 @@ export default function QuizScreen() {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
         <View style={styles.summaryWrap}>
-          <View style={[styles.summaryCard, SHADOWS.card]}>
+          <View style={[styles.summaryCard, shadows.card]}>
             <View style={styles.trophyCircle}>
-              <Ionicons name="trophy" size={44} color={COLORS.accent} />
+              <Ionicons name="trophy" size={44} color={colors.accent} />
             </View>
             <Text style={styles.summaryTitle}>
               {percent >= 80
@@ -295,7 +327,7 @@ export default function QuizScreen() {
         {/* Arena Header */}
         <View style={styles.arenaTop}>
           <Pressable onPress={exitQuiz} style={styles.closeBtn}>
-            <Ionicons name="close" size={20} color={COLORS.ink} />
+            <Ionicons name="close" size={20} color={colors.ink} />
           </Pressable>
           <View style={styles.progressTrack}>
             <View
@@ -306,14 +338,14 @@ export default function QuizScreen() {
             />
           </View>
           <View style={styles.comboPill}>
-            <Ionicons name="flame" size={14} color={COLORS.accent} />
+            <Ionicons name="flame" size={14} color={colors.accent} />
             <Text style={styles.comboText}>
               {combo >= 2 ? `${combo}x!` : `${index + 1}/${questions.length}`}
             </Text>
           </View>
         </View>
 
-        <View style={[styles.questionCard, SHADOWS.card]}>
+        <View style={[styles.questionCard, shadows.card]}>
           <Text style={[styles.catTag, { color: meta.color }]}>
             {meta.title}
           </Text>
@@ -330,7 +362,7 @@ export default function QuizScreen() {
                 <Ionicons
                   name="volume-high"
                   size={18}
-                  color={COLORS.surface}
+                  color={colors.onPrimary}
                 />
                 <Text style={styles.audioBtnText}>
                   {isSpeakRound ? "Hear Example" : "Play Audio"}
@@ -345,7 +377,7 @@ export default function QuizScreen() {
                 <Ionicons
                   name="hourglass-outline"
                   size={17}
-                  color={COLORS.primaryDark}
+                  color={colors.primaryText}
                 />
                 <Text style={styles.slowAudioText}>Slow</Text>
               </Pressable>
@@ -374,7 +406,7 @@ export default function QuizScreen() {
                 <Ionicons
                   name={isListening ? "stop" : "mic"}
                   size={22}
-                  color={COLORS.surface}
+                  color={colors.onPrimary}
                 />
                 <Text style={styles.speakMicText}>
                   {isListening ? "Stop Recording" : "Speak Sentence Aloud"}
@@ -446,14 +478,14 @@ export default function QuizScreen() {
                       <Ionicons
                         name="checkmark-circle"
                         size={20}
-                        color={COLORS.success}
+                        color={colors.success}
                       />
                     )}
                     {showWrong && (
                       <Ionicons
                         name="close-circle"
                         size={20}
-                        color={COLORS.danger}
+                        color={colors.danger}
                       />
                     )}
                   </Pressable>
@@ -465,7 +497,7 @@ export default function QuizScreen() {
           {answered && (
             <View style={styles.explainBox}>
               <View style={styles.explainHeader}>
-                <Ionicons name="bulb" size={16} color={COLORS.primaryDark} />
+                <Ionicons name="bulb" size={16} color={colors.primaryText} />
                 <Text style={styles.explainTitle}>Coach Explanation</Text>
                 {currentQuestion.ipa && (
                   <Text style={styles.explainIpa}>{currentQuestion.ipa}</Text>
@@ -483,7 +515,7 @@ export default function QuizScreen() {
                 <Ionicons
                   name="arrow-forward"
                   size={18}
-                  color={COLORS.surface}
+                  color={colors.onPrimary}
                 />
               </Pressable>
             </View>
@@ -494,413 +526,426 @@ export default function QuizScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  scrollContent: {
-    padding: SPACING.lg,
-    paddingBottom: SPACING.xxl,
-    gap: SPACING.md,
-  },
-  hubHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  pageTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  pageSub: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-  },
-  xpPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-  },
-  xpPillText: {
-    fontSize: 12.5,
-    fontWeight: "800",
-    color: COLORS.accent,
-  },
-  catCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.md,
-  },
-  catIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  catInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  catTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  catSub: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    color: COLORS.inkMuted,
-  },
-  catRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  bestBadge: {
-    backgroundColor: COLORS.successSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: RADII.pill,
-  },
-  bestBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: COLORS.success,
-  },
-  playBadge: {
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADII.pill,
-  },
-  playBadgeText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: COLORS.primaryDark,
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  arenaTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACING.sm,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  progressTrack: {
-    flex: 1,
-    height: 10,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: RADII.pill,
-  },
-  comboPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-  },
-  comboText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: COLORS.accent,
-  },
-  questionCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.md,
-  },
-  catTag: {
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  questionPrompt: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: COLORS.ink,
-    lineHeight: 26,
-  },
-  audioRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  audioBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  audioBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.surface,
-  },
-  slowAudioBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  slowAudioText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.primaryDark,
-  },
-  optionsList: {
-    gap: SPACING.sm,
-  },
-  optionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: COLORS.bg,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-  },
-  optionCorrect: {
-    backgroundColor: COLORS.successSoft,
-    borderColor: COLORS.success,
-  },
-  optionWrong: {
-    backgroundColor: COLORS.dangerSoft,
-    borderColor: COLORS.danger,
-  },
-  optionText: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  optionTextCorrect: {
-    color: "#15803D",
-  },
-  optionTextWrong: {
-    color: "#B91C1C",
-  },
-  speakArea: {
-    gap: SPACING.sm + 2,
-  },
-  targetSentence: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: COLORS.ink,
-    backgroundColor: COLORS.bg,
-    padding: SPACING.md,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    lineHeight: 25,
-  },
-  ipaLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.indigo,
-  },
-  speakMicBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: RADII.md,
-  },
-  speakMicActive: {
-    backgroundColor: COLORS.accent,
-  },
-  speakMicText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-  liveSpeakBox: {
-    backgroundColor: COLORS.accentSoft,
-    borderRadius: RADII.md,
-    padding: SPACING.sm + 2,
-    alignItems: "center",
-    gap: 4,
-  },
-  interimText: {
-    fontSize: 13.5,
-    fontWeight: "600",
-    color: COLORS.ink,
-  },
-  errorText: {
-    fontSize: 12.5,
-    color: COLORS.warning,
-    fontWeight: "600",
-  },
-  quietBtn: {
-    alignSelf: "center",
-    paddingVertical: 4,
-  },
-  quietBtnText: {
-    fontSize: 12.5,
-    color: COLORS.inkSoft,
-    textDecorationLine: "underline",
-  },
-  explainBox: {
-    backgroundColor: "#F0FDFA",
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: "#99F6E4",
-    gap: SPACING.sm,
-  },
-  explainHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  explainTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: COLORS.primaryDark,
-  },
-  explainIpa: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.indigo,
-    marginLeft: "auto",
-  },
-  explainText: {
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: COLORS.ink,
-  },
-  nextBtn: {
-    backgroundColor: COLORS.navy,
-    borderRadius: RADII.md,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  nextBtnText: {
-    fontSize: 14.5,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-  summaryWrap: {
-    flex: 1,
-    justifyContent: "center",
-    padding: SPACING.lg,
-  },
-  summaryCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.xl,
-    padding: SPACING.xl,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.md,
-  },
-  trophyCircle: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    backgroundColor: COLORS.accentSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  summaryTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  summarySub: {
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
-    color: COLORS.inkMuted,
-  },
-  summaryStats: {
-    flexDirection: "row",
-    gap: SPACING.md,
-    width: "100%",
-  },
-  summaryStatBox: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-    borderRadius: RADII.md,
-    padding: SPACING.md,
-    alignItems: "center",
-  },
-  summaryStatVal: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: COLORS.primaryDark,
-  },
-  summaryStatLbl: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.inkSoft,
-  },
-  primaryBtn: {
-    width: "100%",
-    backgroundColor: COLORS.primary,
-    borderRadius: RADII.md,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  primaryBtnText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-  secondaryBtn: {
-    width: "100%",
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: RADII.md,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  secondaryBtnText: {
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-});
+function createStyles(colors: ThemeColors, isDark: boolean) {
+  return StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    scrollContent: {
+      padding: SPACING.lg,
+      paddingBottom: SPACING.xxl,
+      gap: SPACING.md,
+    },
+    hubHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: SPACING.sm,
+    },
+    hubHeaderText: {
+      flex: 1,
+    },
+    pageTitle: {
+      fontSize: 25,
+      fontWeight: "800",
+      color: colors.ink,
+      letterSpacing: -0.3,
+    },
+    pageSub: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+    },
+    xpPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(251,146,60,0.28)" : "#FED7AA",
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: RADII.pill,
+    },
+    xpPillText: {
+      fontSize: 12.5,
+      fontWeight: "800",
+      color: colors.accentText,
+    },
+    catCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: RADII.lg,
+      padding: SPACING.md,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      gap: SPACING.md,
+    },
+    catIconBox: {
+      width: 50,
+      height: 50,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    catInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    catTitle: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    catSub: {
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: colors.inkMuted,
+    },
+    catRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    bestBadge: {
+      backgroundColor: colors.successSoft,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: RADII.pill,
+    },
+    bestBadgeText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.successText,
+    },
+    playBadge: {
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: RADII.pill,
+    },
+    playBadgeText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.primaryText,
+    },
+    pressed: {
+      opacity: 0.86,
+    },
+    arenaTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: SPACING.sm,
+    },
+    closeBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    progressTrack: {
+      flex: 1,
+      height: 10,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surfaceMuted,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: "100%",
+      borderRadius: RADII.pill,
+    },
+    comboPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.accentSoft,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: RADII.pill,
+    },
+    comboText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.accentText,
+    },
+    questionCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.xl,
+      padding: SPACING.lg,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      gap: SPACING.md,
+    },
+    catTag: {
+      fontSize: 12,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      letterSpacing: 0.6,
+    },
+    questionPrompt: {
+      fontSize: 19,
+      fontWeight: "800",
+      color: colors.ink,
+      lineHeight: 26,
+    },
+    audioRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    audioBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: RADII.pill,
+    },
+    audioBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.onPrimary,
+    },
+    slowAudioBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: RADII.pill,
+    },
+    slowAudioText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.primaryText,
+    },
+    optionsList: {
+      gap: SPACING.sm,
+    },
+    optionCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1.5,
+      borderColor: colors.borderStrong,
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+    },
+    optionCorrect: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.success,
+    },
+    optionWrong: {
+      backgroundColor: colors.dangerSoft,
+      borderColor: colors.danger,
+    },
+    optionText: {
+      flex: 1,
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    optionTextCorrect: {
+      color: colors.successText,
+    },
+    optionTextWrong: {
+      color: colors.dangerText,
+    },
+    speakArea: {
+      gap: SPACING.sm + 2,
+    },
+    targetSentence: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: colors.ink,
+      backgroundColor: colors.bgElevated,
+      padding: SPACING.md,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      lineHeight: 25,
+    },
+    ipaLabel: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.indigoText,
+    },
+    speakMicBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.primary,
+      paddingVertical: 14,
+      borderRadius: RADII.md,
+    },
+    speakMicActive: {
+      backgroundColor: colors.accent,
+    },
+    speakMicText: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.onPrimary,
+    },
+    liveSpeakBox: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: RADII.md,
+      padding: SPACING.sm + 2,
+      alignItems: "center",
+      gap: 4,
+    },
+    interimText: {
+      fontSize: 13.5,
+      fontWeight: "600",
+      color: colors.ink,
+    },
+    errorText: {
+      fontSize: 12.5,
+      color: colors.warningText,
+      fontWeight: "600",
+    },
+    quietBtn: {
+      alignSelf: "center",
+      paddingVertical: 4,
+    },
+    quietBtnText: {
+      fontSize: 12.5,
+      color: colors.inkSoft,
+      textDecorationLine: "underline",
+    },
+    explainBox: {
+      backgroundColor: isDark ? "rgba(20, 184, 166, 0.1)" : "#F0FDFA",
+      borderRadius: RADII.md,
+      padding: SPACING.md,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(20, 184, 166, 0.28)" : "#99F6E4",
+      gap: SPACING.sm,
+    },
+    explainHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    explainTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.primaryText,
+    },
+    explainIpa: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.indigoText,
+      marginLeft: "auto",
+    },
+    explainText: {
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: colors.ink,
+    },
+    nextBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: RADII.md,
+      paddingVertical: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      marginTop: 4,
+    },
+    nextBtnText: {
+      fontSize: 14.5,
+      fontWeight: "800",
+      color: colors.onPrimary,
+    },
+    summaryWrap: {
+      flex: 1,
+      justifyContent: "center",
+      padding: SPACING.lg,
+    },
+    summaryCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.xl,
+      padding: SPACING.xl,
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      gap: SPACING.md,
+    },
+    trophyCircle: {
+      width: 84,
+      height: 84,
+      borderRadius: 42,
+      backgroundColor: colors.accentSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    summaryTitle: {
+      fontSize: 24,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    summarySub: {
+      fontSize: 14,
+      textAlign: "center",
+      lineHeight: 20,
+      color: colors.inkMuted,
+    },
+    summaryStats: {
+      flexDirection: "row",
+      gap: SPACING.md,
+      width: "100%",
+    },
+    summaryStatBox: {
+      flex: 1,
+      backgroundColor: colors.bgElevated,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: SPACING.md,
+      alignItems: "center",
+    },
+    summaryStatVal: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: colors.primaryText,
+    },
+    summaryStatLbl: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.inkMuted,
+    },
+    primaryBtn: {
+      width: "100%",
+      backgroundColor: colors.primary,
+      borderRadius: RADII.md,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    primaryBtnText: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.onPrimary,
+    },
+    secondaryBtn: {
+      width: "100%",
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: RADII.md,
+      paddingVertical: 13,
+      alignItems: "center",
+    },
+    secondaryBtnText: {
+      fontSize: 14.5,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+  });
+}

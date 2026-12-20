@@ -14,7 +14,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLango } from "../../context/LangoContext";
 import { ACCENT_PROFILES } from "../../lib/accentDrills";
 import { openAndroidVoiceDownloader } from "../../lib/speechService";
-import { COLORS, RADII, SHADOWS, SPACING } from "../../theme/tokens";
+import {
+  getThemeShadows,
+  RADII,
+  SPACING,
+  type ThemeColors,
+} from "../../theme/tokens";
 
 const SPEED_OPTIONS = [
   { label: "0.70x Slow", value: 0.7 },
@@ -29,6 +34,8 @@ export default function VoiceSettingsScreen() {
     progress,
     voices,
     activeVoice,
+    colors,
+    isDark,
     updateSettings,
     setAccent,
     refreshVoices,
@@ -37,6 +44,12 @@ export default function VoiceSettingsScreen() {
     clearTrickyWords,
     resetAllProgress,
   } = useLango();
+
+  const shadows = useMemo(
+    () => getThemeShadows(isDark ? "dark" : "light"),
+    [isDark],
+  );
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [apiKeyDraft, setApiKeyDraft] = useState(settings.geminiApiKey);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -96,20 +109,70 @@ export default function VoiceSettingsScreen() {
       >
         <Text style={styles.pageTitle}>Voice & Settings</Text>
         <Text style={styles.pageSub}>
-          Customize Lango&apos;s speaking voice, accent, speed, and AI coach
+          Customize Lango&apos;s theme, speaking voice, accent, and live AI coach
         </Text>
 
         {statusBanner && (
           <View style={styles.statusBox}>
             <Text style={styles.statusText}>{statusBanner}</Text>
             <Pressable onPress={() => setStatusBanner(null)}>
-              <Ionicons name="close" size={16} color={COLORS.primaryDark} />
+              <Ionicons name="close" size={16} color={colors.primaryText} />
             </Pressable>
           </View>
         )}
 
+        {/* Appearance / Theme Toggle */}
+        <View style={[styles.card, shadows.card]}>
+          <Text style={styles.cardTitle}>Appearance</Text>
+          <View style={styles.themeToggleRow}>
+            <Pressable
+              onPress={() => updateSettings({ themeMode: "dark" })}
+              style={[
+                styles.themeOption,
+                isDark && styles.themeOptionActive,
+              ]}
+            >
+              <Ionicons
+                name={isDark ? "moon" : "moon-outline"}
+                size={18}
+                color={isDark ? colors.onPrimary : colors.inkMuted}
+              />
+              <Text
+                style={[
+                  styles.themeOptionText,
+                  isDark && styles.themeOptionTextActive,
+                ]}
+              >
+                Dark Mode
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => updateSettings({ themeMode: "light" })}
+              style={[
+                styles.themeOption,
+                !isDark && styles.themeOptionActive,
+              ]}
+            >
+              <Ionicons
+                name={!isDark ? "sunny" : "sunny-outline"}
+                size={18}
+                color={!isDark ? colors.onPrimary : colors.inkMuted}
+              />
+              <Text
+                style={[
+                  styles.themeOptionText,
+                  !isDark && styles.themeOptionTextActive,
+                ]}
+              >
+                Light Mode
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
         {/* Target Accent */}
-        <View style={[styles.card, SHADOWS.card]}>
+        <View style={[styles.card, shadows.card]}>
           <Text style={styles.cardTitle}>Target English Accent</Text>
           <View style={styles.accentGrid}>
             {ACCENT_PROFILES.map((a) => {
@@ -139,7 +202,7 @@ export default function VoiceSettingsScreen() {
         </View>
 
         {/* Installed Voices & Download Pack */}
-        <View style={[styles.card, SHADOWS.card]}>
+        <View style={[styles.card, shadows.card]}>
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>
               Lango Voice ({voices.length} English voices)
@@ -148,7 +211,7 @@ export default function VoiceSettingsScreen() {
               onPress={() => void handleRefreshVoices()}
               style={styles.refreshBtn}
             >
-              <Ionicons name="refresh" size={15} color={COLORS.primaryDark} />
+              <Ionicons name="refresh" size={15} color={colors.primaryText} />
               <Text style={styles.refreshText}>Refresh</Text>
             </Pressable>
           </View>
@@ -160,7 +223,7 @@ export default function VoiceSettingsScreen() {
             <Ionicons
               name="cloud-download"
               size={20}
-              color={COLORS.surface}
+              color={colors.onPrimary}
             />
             <View style={styles.downloadBannerText}>
               <Text style={styles.downloadTitle}>
@@ -170,7 +233,11 @@ export default function VoiceSettingsScreen() {
                 Opens Google Speech Voice Installer for US, UK, AU & CA voices
               </Text>
             </View>
-            <Ionicons name="open-outline" size={18} color={COLORS.surface} />
+            <Ionicons
+              name="open-outline"
+              size={18}
+              color={colors.onPrimary}
+            />
           </Pressable>
 
           {filteredVoices.length === 0 ? (
@@ -197,13 +264,9 @@ export default function VoiceSettingsScreen() {
                       style={styles.voiceInfo}
                     >
                       <Ionicons
-                        name={
-                          selected
-                            ? "radio-button-on"
-                            : "radio-button-off"
-                        }
+                        name={selected ? "radio-button-on" : "radio-button-off"}
                         size={18}
-                        color={selected ? COLORS.primary : COLORS.inkSoft}
+                        color={selected ? colors.primary : colors.inkSoft}
                       />
                       <View style={styles.voiceTextCol}>
                         <Text style={styles.voiceName} numberOfLines={1}>
@@ -228,7 +291,7 @@ export default function VoiceSettingsScreen() {
                       <Ionicons
                         name="play"
                         size={14}
-                        color={COLORS.primaryDark}
+                        color={colors.primaryText}
                       />
                       <Text style={styles.previewText}>Test</Text>
                     </Pressable>
@@ -251,7 +314,7 @@ export default function VoiceSettingsScreen() {
         </View>
 
         {/* Speed & Hands-Free */}
-        <View style={[styles.card, SHADOWS.card]}>
+        <View style={[styles.card, shadows.card]}>
           <Text style={styles.cardTitle}>Speaking Speed & Flow</Text>
           <View style={styles.speedGrid}>
             {SPEED_OPTIONS.map((opt) => {
@@ -281,22 +344,28 @@ export default function VoiceSettingsScreen() {
 
           <View style={styles.switchRow}>
             <View style={styles.switchInfo}>
-              <Text style={styles.switchTitle}>Hands-Free Auto-Listen</Text>
+              <Text style={styles.switchTitle}>
+                Claude-Style Continuous Live Voice
+              </Text>
               <Text style={styles.switchSub}>
-                Automatically open your mic right after Lango finishes speaking
+                Automatically listen when you open Talk and after Lango finishes
+                speaking — no repeated tapping required
               </Text>
             </View>
             <Switch
               value={settings.autoListen}
               onValueChange={(val) => updateSettings({ autoListen: val })}
-              trackColor={{ false: COLORS.border, true: COLORS.primarySoft }}
-              thumbColor={settings.autoListen ? COLORS.primary : "#F8FAFC"}
+              trackColor={{
+                false: colors.surfaceMuted,
+                true: colors.primarySoft,
+              }}
+              thumbColor={settings.autoListen ? colors.primary : "#94A3B8"}
             />
           </View>
         </View>
 
         {/* Optional Gemini AI Coach */}
-        <View style={[styles.card, SHADOWS.card]}>
+        <View style={[styles.card, shadows.card]}>
           <Text style={styles.cardTitle}>Live AI Coach (Optional)</Text>
           <Text style={styles.helperText}>
             Lango works 100% offline out-of-the-box. Add a Gemini API key if you
@@ -307,7 +376,7 @@ export default function VoiceSettingsScreen() {
               value={apiKeyDraft}
               onChangeText={setApiKeyDraft}
               placeholder="Paste Gemini API key (optional)..."
-              placeholderTextColor={COLORS.inkSoft}
+              placeholderTextColor={colors.inkSoft}
               secureTextEntry
               autoCapitalize="none"
               style={styles.apiInput}
@@ -319,7 +388,7 @@ export default function VoiceSettingsScreen() {
         </View>
 
         {/* Tricky Words Manager */}
-        <View style={[styles.card, SHADOWS.card]}>
+        <View style={[styles.card, shadows.card]}>
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>
               Tricky Words ({progress.trickyWords.length})
@@ -347,7 +416,7 @@ export default function VoiceSettingsScreen() {
                     <Ionicons
                       name="volume-high-outline"
                       size={16}
-                      color={COLORS.primary}
+                      color={colors.primary}
                     />
                     <View style={styles.trickyTextCol}>
                       <Text style={styles.trickyWord}>
@@ -389,334 +458,370 @@ export default function VoiceSettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  scrollContent: {
-    padding: SPACING.lg,
-    paddingBottom: SPACING.xxl,
-    gap: SPACING.md,
-  },
-  pageTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  pageSub: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    marginTop: -6,
-  },
-  statusBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    backgroundColor: COLORS.primarySoft,
-    padding: SPACING.md,
-    borderRadius: RADII.md,
-  },
-  statusText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: "600",
-    color: COLORS.primaryDark,
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.lg,
-    padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.sm + 2,
-  },
-  cardHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.ink,
-  },
-  accentGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  accentChip: {
-    width: "48.6%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  accentChipActive: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy,
-  },
-  flag: {
-    fontSize: 16,
-  },
-  accentChipLabel: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  accentChipLabelActive: {
-    color: COLORS.surface,
-  },
-  refreshBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-  },
-  refreshText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.primaryDark,
-  },
-  downloadBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: COLORS.indigo,
-    padding: SPACING.md,
-    borderRadius: RADII.md,
-  },
-  downloadBannerText: {
-    flex: 1,
-    gap: 2,
-  },
-  downloadTitle: {
-    fontSize: 13.5,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-  downloadSub: {
-    fontSize: 11.5,
-    color: "#E0E7FF",
-  },
-  emptyText: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: COLORS.inkMuted,
-  },
-  voiceList: {
-    gap: 8,
-  },
-  voiceRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 10,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 8,
-  },
-  voiceRowSelected: {
-    borderColor: COLORS.primary,
-    backgroundColor: "#F0FDFA",
-  },
-  voiceInfo: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  voiceTextCol: {
-    flex: 1,
-  },
-  voiceName: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  voiceMeta: {
-    fontSize: 11.5,
-    color: COLORS.inkSoft,
-  },
-  previewBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-  },
-  previewText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.primaryDark,
-  },
-  showMoreBtn: {
-    alignSelf: "center",
-    paddingVertical: 4,
-  },
-  showMoreText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.primary,
-  },
-  speedGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  speedChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  speedChipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  speedChipText: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  speedChipTextActive: {
-    color: COLORS.surface,
-  },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: SPACING.md,
-    paddingTop: 4,
-  },
-  switchInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  switchTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  switchSub: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.inkMuted,
-  },
-  helperText: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: COLORS.inkMuted,
-  },
-  apiRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  apiInput: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13.5,
-    color: COLORS.ink,
-  },
-  saveBtn: {
-    backgroundColor: COLORS.navy,
-    borderRadius: RADII.md,
-    paddingHorizontal: 16,
-    justifyContent: "center",
-  },
-  saveBtnText: {
-    color: COLORS.surface,
-    fontWeight: "800",
-    fontSize: 13,
-  },
-  clearLink: {
-    fontSize: 12.5,
-    fontWeight: "700",
-    color: COLORS.danger,
-  },
-  trickyList: {
-    gap: 8,
-  },
-  trickyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.surfaceMuted,
-  },
-  trickyMain: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  trickyTextCol: {
-    flex: 1,
-  },
-  trickyWord: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: COLORS.ink,
-    textTransform: "capitalize",
-  },
-  trickyIpa: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.indigo,
-  },
-  trickyTip: {
-    fontSize: 11.5,
-    color: COLORS.inkMuted,
-  },
-  masterBtn: {
-    backgroundColor: COLORS.surfaceMuted,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-  },
-  masterBtnActive: {
-    backgroundColor: COLORS.successSoft,
-  },
-  masterBtnText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: COLORS.inkMuted,
-  },
-  masterBtnTextActive: {
-    color: COLORS.success,
-  },
-  dangerBtn: {
-    alignSelf: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  dangerBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.danger,
-  },
-});
+function createStyles(colors: ThemeColors, isDark: boolean) {
+  return StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    scrollContent: {
+      padding: SPACING.lg,
+      paddingBottom: SPACING.xxl,
+      gap: SPACING.md,
+    },
+    pageTitle: {
+      fontSize: 25,
+      fontWeight: "800",
+      color: colors.ink,
+      letterSpacing: -0.3,
+    },
+    pageSub: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      marginTop: -6,
+    },
+    statusBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(20,184,166,0.28)" : "#99F6E4",
+      padding: SPACING.md,
+      borderRadius: RADII.md,
+    },
+    statusText: {
+      flex: 1,
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: colors.primaryText,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.lg,
+      padding: SPACING.lg,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      gap: SPACING.sm + 2,
+    },
+    cardHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    cardTitle: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    themeToggleRow: {
+      flexDirection: "row",
+      gap: 8,
+      backgroundColor: colors.bgElevated,
+      borderRadius: RADII.md,
+      padding: 4,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    themeOption: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+      paddingVertical: 10,
+      borderRadius: RADII.sm,
+    },
+    themeOptionActive: {
+      backgroundColor: colors.primary,
+    },
+    themeOptionText: {
+      fontSize: 13.5,
+      fontWeight: "700",
+      color: colors.inkMuted,
+    },
+    themeOptionTextActive: {
+      color: colors.onPrimary,
+    },
+    accentGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    accentChip: {
+      width: "48.6%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: RADII.md,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    accentChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    flag: {
+      fontSize: 16,
+    },
+    accentChipLabel: {
+      flex: 1,
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    accentChipLabelActive: {
+      color: colors.onPrimary,
+    },
+    refreshBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADII.pill,
+    },
+    refreshText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primaryText,
+    },
+    downloadBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      backgroundColor: isDark ? "#4F46E5" : colors.indigo,
+      padding: SPACING.md,
+      borderRadius: RADII.md,
+    },
+    downloadBannerText: {
+      flex: 1,
+      gap: 2,
+    },
+    downloadTitle: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: colors.onPrimary,
+    },
+    downloadSub: {
+      fontSize: 11.5,
+      color: "#E0E7FF",
+    },
+    emptyText: {
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: colors.inkMuted,
+    },
+    voiceList: {
+      gap: 8,
+    },
+    voiceRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: 10,
+      borderRadius: RADII.md,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 8,
+    },
+    voiceRowSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    voiceInfo: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    voiceTextCol: {
+      flex: 1,
+    },
+    voiceName: {
+      fontSize: 13.5,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    voiceMeta: {
+      fontSize: 11.5,
+      color: colors.inkSoft,
+    },
+    previewBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: RADII.pill,
+    },
+    previewText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primaryText,
+    },
+    showMoreBtn: {
+      alignSelf: "center",
+      paddingVertical: 4,
+    },
+    showMoreText: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.primaryText,
+    },
+    speedGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    speedChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    speedChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    speedChipText: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    speedChipTextActive: {
+      color: colors.onPrimary,
+    },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: SPACING.md,
+      paddingTop: 4,
+    },
+    switchInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    switchTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.ink,
+    },
+    switchSub: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.inkMuted,
+    },
+    helperText: {
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: colors.inkMuted,
+    },
+    apiRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    apiInput: {
+      flex: 1,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: RADII.md,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      fontSize: 13.5,
+      color: colors.ink,
+    },
+    saveBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: RADII.md,
+      paddingHorizontal: 16,
+      justifyContent: "center",
+    },
+    saveBtnText: {
+      color: colors.onPrimary,
+      fontWeight: "800",
+      fontSize: 13,
+    },
+    clearLink: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.dangerText,
+    },
+    trickyList: {
+      gap: 8,
+    },
+    trickyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    trickyMain: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    trickyTextCol: {
+      flex: 1,
+    },
+    trickyWord: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: colors.ink,
+      textTransform: "capitalize",
+    },
+    trickyIpa: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.indigoText,
+    },
+    trickyTip: {
+      fontSize: 11.5,
+      color: colors.inkMuted,
+    },
+    masterBtn: {
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: RADII.pill,
+    },
+    masterBtnActive: {
+      backgroundColor: colors.successSoft,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+    },
+    masterBtnText: {
+      fontSize: 11.5,
+      fontWeight: "700",
+      color: colors.inkMuted,
+    },
+    masterBtnTextActive: {
+      color: colors.successText,
+    },
+    dangerBtn: {
+      alignSelf: "center",
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+    },
+    dangerBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.dangerText,
+    },
+  });
+}
