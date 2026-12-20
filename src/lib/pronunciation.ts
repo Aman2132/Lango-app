@@ -1,6 +1,7 @@
 import type {
   GrammarTip,
   PronunciationReport,
+  SpeechWordSegment,
   WordFeedback,
 } from "../types/lango.ts";
 
@@ -347,6 +348,64 @@ interface GrammarRule {
   explanation: string;
 }
 
+const IRREGULAR_PAST_TO_BASE: Record<string, string> = {
+  went: "go",
+  ate: "eat",
+  saw: "see",
+  came: "come",
+  did: "do",
+  bought: "buy",
+  took: "take",
+  made: "make",
+  had: "have",
+  knew: "know",
+  told: "tell",
+  got: "get",
+  felt: "feel",
+  slept: "sleep",
+  spoke: "speak",
+  thought: "think",
+  brought: "bring",
+  wrote: "write",
+  drank: "drink",
+  ran: "run",
+  drove: "drive",
+  gave: "give",
+  heard: "hear",
+  left: "leave",
+  met: "meet",
+  understood: "understand",
+};
+
+const PAST_TO_PARTICIPLE: Record<string, string> = {
+  went: "gone",
+  saw: "seen",
+  did: "done",
+  ate: "eaten",
+  came: "come",
+  took: "taken",
+  wrote: "written",
+  spoke: "spoken",
+  drank: "drunk",
+  ran: "run",
+  gave: "given",
+  knew: "known",
+};
+
+const THIRD_PERSON_FORMS: Record<string, string> = {
+  go: "goes",
+  have: "has",
+  do: "does",
+  like: "likes",
+  want: "wants",
+  need: "needs",
+  work: "works",
+  live: "lives",
+  love: "loves",
+  know: "knows",
+  come: "comes",
+};
+
 const GRAMMAR_RULES: GrammarRule[] = [
   {
     pattern: /\bi am agree\b/i,
@@ -354,22 +413,156 @@ const GRAMMAR_RULES: GrammarRule[] = [
     explanation: "'Agree' is already a verb, so omit 'am' and say 'I agree'.",
   },
   {
-    pattern: /\bi didn'?t (went|ate|saw|came|did|bought|took|made|had)\b/i,
-    corrected: (_m, verb) => {
-      const baseMap: Record<string, string> = {
-        went: "go",
-        ate: "eat",
-        saw: "see",
-        came: "come",
-        did: "do",
-        bought: "buy",
-        took: "take",
-        made: "make",
-        had: "have",
-      };
-      return `I didn't ${baseMap[verb.toLowerCase()] ?? verb}`;
+    pattern:
+      /\b(i|you|we|they|he|she|it) (?:didn'?t|did not) (went|ate|saw|came|did|bought|took|made|had|knew|told|got|felt|slept|spoke|thought|brought|wrote|drank|ran|drove|gave|heard|left|met|understood)\b/i,
+    corrected: (m, subj, verb) => {
+      const neg = /did not/i.test(m) ? "did not" : "didn't";
+      return `${subj} ${neg} ${IRREGULAR_PAST_TO_BASE[verb.toLowerCase()] ?? verb}`;
     },
-    explanation: "After 'didn't', always use the base form of the verb.",
+    explanation: "After 'didn't' / 'did not', always use the base form of the verb.",
+  },
+  {
+    pattern: /\bdid (you|he|she|they|we) (went|ate|saw|came|bought|took|made|got|spoke|knew|told|drank|ran|wrote|gave|left|met)\b/i,
+    corrected: (_m, subj, verb) =>
+      `did ${subj} ${IRREGULAR_PAST_TO_BASE[verb.toLowerCase()] ?? verb}`,
+    explanation: "In 'did' questions, keep the main verb in its base form.",
+  },
+  {
+    pattern: /\b(have|has) (went|saw|did|ate|came|took|wrote|spoke|drank|ran|gave|knew)\b/i,
+    corrected: (_m, aux, verb) =>
+      `${aux} ${PAST_TO_PARTICIPLE[verb.toLowerCase()] ?? verb}`,
+    explanation: "After 'have' or 'has', use the past participle form (e.g., gone, seen, done).",
+  },
+  {
+    pattern: /\b(i|he|she|it) was (go|went|eat|ate|see|saw|come|came|do|did|work|live)\b/i,
+    corrected: (_m, subj, verb) => {
+      const ingMap: Record<string, string> = {
+        go: "going",
+        eat: "eating",
+        see: "seeing",
+        come: "coming",
+        do: "doing",
+        work: "working",
+        live: "living",
+      };
+      const lower = verb.toLowerCase();
+      if (ingMap[lower]) return `${subj} was ${ingMap[lower]}`;
+      return `${subj} ${lower}`;
+    },
+    explanation: "Use 'was + -ing' for an ongoing past action, or just the past verb without 'was'.",
+  },
+  {
+    pattern: /\b(we|they|you) were (go|went|eat|ate|see|saw|come|came|do|did|work|live)\b/i,
+    corrected: (_m, subj, verb) => {
+      const ingMap: Record<string, string> = {
+        go: "going",
+        eat: "eating",
+        see: "seeing",
+        come: "coming",
+        do: "doing",
+        work: "working",
+        live: "living",
+      };
+      const lower = verb.toLowerCase();
+      if (ingMap[lower]) return `${subj} were ${ingMap[lower]}`;
+      return `${subj} ${lower}`;
+    },
+    explanation: "Use 'were + -ing' for an ongoing past action, or just the past verb without 'were'.",
+  },
+  {
+    pattern: /\bi doesn'?t\b/i,
+    corrected: "I don't",
+    explanation: "Pair 'I' with 'don't', not 'doesn't'.",
+  },
+  {
+    pattern: /\b(he|she|it) don'?t\b/i,
+    corrected: (_m, subj) => `${subj} doesn't`,
+    explanation: "Use 'doesn't' with he/she/it in the present simple.",
+  },
+  {
+    pattern: /\bi has\b/i,
+    corrected: "I have",
+    explanation: "Pair 'I' with 'have', not 'has'.",
+  },
+  {
+    pattern: /\b(you|we|they) is\b/i,
+    corrected: (_m, subj) => `${subj} are`,
+    explanation: "Use 'are' with you/we/they.",
+  },
+  {
+    pattern: /\b(he|she|it) are\b/i,
+    corrected: (_m, subj) => `${subj} is`,
+    explanation: "Use 'is' with he/she/it.",
+  },
+  {
+    pattern: /\b(everyone|everybody|someone|somebody|nobody) (are|have)\b/i,
+    corrected: (_m, subj, verb) =>
+      `${subj} ${verb.toLowerCase() === "are" ? "is" : "has"}`,
+    explanation: "Words like 'everyone' and 'somebody' take singular verbs ('is', 'has').",
+  },
+  {
+    pattern: /\bthere is (many|several|lots of|a lot of)\b/i,
+    corrected: (_m, quant) => `there are ${quant}`,
+    explanation: "Use 'there are' before plural quantities like 'many' or 'several'.",
+  },
+  {
+    pattern:
+      /(?<!\b(?:am|is|was|been|be|not|will|can|should|would|could|to|about|like|love|enjoy|hate|keep|start|stop|try)\s)\bi (going|working|coming|trying|learning|living|studying|feeling|looking|waiting|thinking|speaking)\b/i,
+    corrected: (_m, verb) => `I am ${verb}`,
+    explanation: "Include 'am' before an '-ing' verb: 'I am going...'.",
+  },
+  {
+    pattern:
+      /(?<!\b(?:is|was|been|be|not|about|like|love|enjoy|hate|keep|start|stop)\s)\b(he|she) (going|working|coming|trying|learning|living|studying)\b/i,
+    corrected: (_m, subj, verb) => `${subj} is ${verb}`,
+    explanation: "Include 'is' before an '-ing' verb with he/she.",
+  },
+  {
+    pattern:
+      /(?<!\b(?:are|were|been|be|not|about|like|love|enjoy|hate|keep|start|stop)\s)\b(we|they|you) (going|working|coming|trying|learning|living|studying)\b/i,
+    corrected: (_m, subj, verb) => `${subj} are ${verb}`,
+    explanation: "Include 'are' before an '-ing' verb with we/they/you.",
+  },
+  {
+    pattern: /\bi am boring\b/i,
+    corrected: "I am bored",
+    explanation: "'I am bored' describes your feeling; 'boring' means you make others bored!",
+  },
+  {
+    pattern:
+      /\bi am (go|come|work|live|want|need|have|know|like|think|study|eat|sleep|speak|love|hate|prefer|understand)\b/i,
+    corrected: (_m, verb) => `I ${verb}`,
+    explanation: "Drop 'am' before a simple-present verb: say 'I live', not 'I am live'.",
+  },
+  {
+    pattern:
+      /\b(he|she) is (want|need|know|like|love|live|work|come|go)\b/i,
+    corrected: (_m, subj, verb) =>
+      `${subj} ${THIRD_PERSON_FORMS[verb.toLowerCase()] ?? `${verb}s`}`,
+    explanation: "Drop 'is' and add '-s'/'-es' to the verb in present simple.",
+  },
+  {
+    pattern: /\b(can|could|will|would|should|must|might) to (\w+)\b/i,
+    corrected: (_m, modal, verb) => `${modal} ${verb}`,
+    explanation: "Never place 'to' after modal verbs like can, should, will, or must.",
+  },
+  {
+    pattern:
+      /\b(want|need|trying|decided|forgot|plan|hope) (go|eat|sleep|buy|learn|speak|talk|see|meet|visit|work|play|improve|practice)\b/i,
+    corrected: (_m, v1, v2) => `${v1} to ${v2}`,
+    explanation: "Connect these verbs with 'to' (e.g., 'want to go', 'need to learn').",
+  },
+  {
+    pattern:
+      /\ba (apple|orange|umbrella|hour|honest|idea|email|office|exam|interview|airport|english|accent|elephant|island|issue|option|example)\b/i,
+    corrected: (_m, word) => `an ${word}`,
+    explanation: "Use 'an' before words starting with a vowel sound.",
+  },
+  {
+    pattern:
+      /\ban (university|user|useful|car|book|house|person|friend|job|meeting|day|week)\b/i,
+    corrected: (_m, word) => `a ${word}`,
+    explanation: "Use 'a' before words starting with a consonant sound (including 'you'-sound words like university).",
   },
   {
     pattern: /\bdiscuss about\b/i,
@@ -380,6 +573,111 @@ const GRAMMAR_RULES: GrammarRule[] = [
     pattern: /\bexplain me\b/i,
     corrected: "explain to me",
     explanation: "Use 'to' before the person: 'explain it to me'.",
+  },
+  {
+    pattern: /\b(go|come) to home\b/i,
+    corrected: (_m, verb) => `${verb} home`,
+    explanation: "No 'to' is needed before 'home' with go/come.",
+  },
+  {
+    pattern: /\breach to\b/i,
+    corrected: "reach",
+    explanation: "Say 'reach the airport' without 'to'.",
+  },
+  {
+    pattern: /\btell to me\b/i,
+    corrected: "tell me",
+    explanation: "'Tell' does not need 'to' before the listener.",
+  },
+  {
+    pattern: /\bsay me\b/i,
+    corrected: "tell me",
+    explanation: "Use 'tell me' (or 'say to me'), not 'say me'.",
+  },
+  {
+    pattern: /\bask to (him|her|me|them)\b/i,
+    corrected: (_m, obj) => `ask ${obj}`,
+    explanation: "No 'to' is needed after 'ask' before a person.",
+  },
+  {
+    pattern: /\bwait me\b/i,
+    corrected: "wait for me",
+    explanation: "Pair 'wait' with 'for': 'wait for me'.",
+  },
+  {
+    pattern: /\blisten me\b/i,
+    corrected: "listen to me",
+    explanation: "Always pair 'listen' with 'to'.",
+  },
+  {
+    pattern: /\bafraid from\b/i,
+    corrected: "afraid of",
+    explanation: "Use 'afraid of', not 'afraid from'.",
+  },
+  {
+    pattern: /\binterested for\b/i,
+    corrected: "interested in",
+    explanation: "Use 'interested in', not 'interested for'.",
+  },
+  {
+    pattern: /\bangry on\b/i,
+    corrected: "angry with",
+    explanation: "Say 'angry with' a person.",
+  },
+  {
+    pattern: /\bcongratulations for\b/i,
+    corrected: "congratulations on",
+    explanation: "Use 'congratulations on' an achievement or event.",
+  },
+  {
+    pattern: /\bat morning\b/i,
+    corrected: "in the morning",
+    explanation: "Use 'in the morning' / 'in the afternoon'.",
+  },
+  {
+    pattern: /\bin night\b/i,
+    corrected: "at night",
+    explanation: "Use 'at night' instead of 'in night'.",
+  },
+  {
+    pattern: /\bon yesterday\b/i,
+    corrected: "yesterday",
+    explanation: "Skip 'on' before 'yesterday', 'today', or 'tomorrow'.",
+  },
+  {
+    pattern: /\brevert back\b/i,
+    corrected: "get back",
+    explanation: "'Get back to you' sounds much more natural than 'revert back'.",
+  },
+  {
+    pattern: /\bcousin (brother|sister)\b/i,
+    corrected: "cousin",
+    explanation: "Just say 'cousin' — English doesn't add brother/sister.",
+  },
+  {
+    pattern: /\btoo much (happy|good|tired|busy|nice|easy|hard|fast|slow)\b/i,
+    corrected: (_m, adj) => `very ${adj}`,
+    explanation: "Use 'very' or 'really' before adjectives — 'too much' is for uncountable nouns.",
+  },
+  {
+    pattern: /\bvery much (good|happy|nice|tired|busy)\b/i,
+    corrected: (_m, adj) => `really ${adj}`,
+    explanation: "Use 'really' or 'very' before an adjective instead of 'very much'.",
+  },
+  {
+    pattern: /\bsince (\d+) (years|months|weeks|days|hours)\b/i,
+    corrected: (_m, num, unit) => `for ${num} ${unit}`,
+    explanation: "Use 'for' with durations ('for 3 years') and 'since' with starting points ('since 2022').",
+  },
+  {
+    pattern: /\bmuch people\b/i,
+    corrected: "many people",
+    explanation: "'People' is countable, so use 'many people'.",
+  },
+  {
+    pattern: /\bmany (money|time|water|work)\b/i,
+    corrected: (_m, noun) => `much ${noun}`,
+    explanation: "Use 'much' (or 'a lot of') with uncountable nouns.",
   },
   {
     pattern: /\bmarried with\b/i,
@@ -402,20 +700,10 @@ const GRAMMAR_RULES: GrammarRule[] = [
     explanation: "'Easier' is already comparative — say 'much easier'.",
   },
   {
-    pattern: /(?<!\b(?:does|did|will|can|would|should|could|let|help)\s)\b(he|she|it) (go|have|do|like|want|need|work|live)\b/i,
-    corrected: (_m, subj, verb) => {
-      const forms: Record<string, string> = {
-        go: "goes",
-        have: "has",
-        do: "does",
-        like: "likes",
-        want: "wants",
-        need: "needs",
-        work: "works",
-        live: "lives",
-      };
-      return `${subj} ${forms[verb.toLowerCase()] ?? `${verb}s`}`;
-    },
+    pattern:
+      /(?<!\b(?:does|did|will|can|would|should|could|let|help)\s)\b(he|she|it) (go|have|do|like|want|need|work|live)\b/i,
+    corrected: (_m, subj, verb) =>
+      `${subj} ${THIRD_PERSON_FORMS[verb.toLowerCase()] ?? `${verb}s`}`,
     explanation: "With he/she/it in present simple, add '-s' or '-es' to the verb.",
   },
   {
@@ -452,11 +740,6 @@ const GRAMMAR_RULES: GrammarRule[] = [
     pattern: /\bgood in (english|math|sports|cooking|speaking)\b/i,
     corrected: (_m, topic) => `good at ${topic}`,
     explanation: "Use 'good at' for skills and subjects: 'good at English'.",
-  },
-  {
-    pattern: /\bi am boring\b/i,
-    corrected: "I am bored",
-    explanation: "'I am bored' describes your feeling; 'boring' means you make others bored!",
   },
   {
     pattern: /\bi very like\b/i,
@@ -751,18 +1034,103 @@ export function detectGrammarTips(text: string): {
   };
 }
 
+interface ContextualConfusion {
+  index: number;
+  expected: string;
+  heard: string;
+  tip: string;
+}
+
+function detectContextualMispronunciations(
+  tokens: string[],
+): Map<number, ContextualConfusion> {
+  const map = new Map<number, ContextualConfusion>();
+  for (let i = 0; i < tokens.length; i++) {
+    const cur = tokens[i];
+    const prev = i > 0 ? tokens[i - 1] : "";
+    const next = i + 1 < tokens.length ? tokens[i + 1] : "";
+
+    if (cur === "sink" && (prev === "i" || prev === "we" || prev === "you" || prev === "they")) {
+      map.set(i, {
+        index: i,
+        expected: "think",
+        heard: cur,
+        tip: "Sounded like \"sink\" instead of \"think\" — place your tongue tip lightly between your teeth for 'th'.",
+      });
+    } else if (
+      cur === "tree" &&
+      ["people", "times", "days", "years", "months", "hours", "minutes", "weeks"].includes(next)
+    ) {
+      map.set(i, {
+        index: i,
+        expected: "three",
+        heard: cur,
+        tip: "Sounded like \"tree\" instead of \"three\" — let air flow between tongue & teeth for /θ/.",
+      });
+    } else if (
+      (cur === "berry" || cur === "wary") &&
+      ["good", "nice", "much", "busy", "well", "hard", "easy", "bad", "happy", "fast"].includes(next)
+    ) {
+      map.set(i, {
+        index: i,
+        expected: "very",
+        heard: cur,
+        tip: `Sounded like "${cur}" instead of "very" — touch your upper teeth lightly to your lower lip for /v/.`,
+      });
+    } else if (cur === "leave" && next === "in") {
+      map.set(i, {
+        index: i,
+        expected: "live",
+        heard: cur,
+        tip: "Sounded like \"leave\" instead of \"live\" — shorten the vowel to a relaxed /ɪ/.",
+      });
+    } else if (
+      cur === "desert" &&
+      ["eat", "order", "ordered", "love", "want", "sweet", "had", "for"].includes(prev)
+    ) {
+      map.set(i, {
+        index: i,
+        expected: "dessert",
+        heard: cur,
+        tip: "Sweet 'dessert' stresses the SECOND syllable: dih-ZURT.",
+      });
+    }
+  }
+  return map;
+}
+
 /**
  * Evaluates a free conversational utterance for pronunciation clarity,
- * tricky ESL trap words, ASR ambiguity across alternatives, and grammar slips.
+ * contextual minimal-pair confusions, per-word segment confidence,
+ * positional ASR alternative disagreement, tricky ESL words, and grammar slips.
  */
 export function analyzeConversationSpeech(
   spokenTranscript: string,
   confidence?: number,
   alternatives: string[] = [],
+  segments: SpeechWordSegment[] = [],
 ): PronunciationReport {
   const tokens = tokenizeWords(spokenTranscript);
-  const altTokens = alternatives.flatMap((alt) => tokenizeWords(alt));
+  const altTokenLists = alternatives.map((alt) => tokenizeWords(alt));
+  const contextualMap = detectContextualMispronunciations(tokens);
   const { grammarTips, naturalRephrase } = detectGrammarTips(spokenTranscript);
+
+  // Build normalized lookup for per-word segment confidences when available.
+  const segmentConfMap = new Map<number, number>();
+  if (segments.length > 0) {
+    let segIdx = 0;
+    for (let i = 0; i < tokens.length && segIdx < segments.length; i++) {
+      const token = tokens[i];
+      for (let k = segIdx; k < Math.min(segments.length, segIdx + 3); k++) {
+        const segNorm = tokenizeWords(segments[k].segment)[0];
+        if (segNorm === token) {
+          segmentConfMap.set(i, segments[k].confidence);
+          segIdx = k + 1;
+          break;
+        }
+      }
+    }
+  }
 
   const words: WordFeedback[] = [];
   const tips: string[] = [];
@@ -771,11 +1139,67 @@ export function analyzeConversationSpeech(
   for (let i = 0; i < tokens.length; i++) {
     const word = tokens[i];
     const dict = TRICKY_WORD_DICTIONARY[word];
-    const altConflict = altTokens.find(
-      (alt) => alt !== word && wordSimilarity(word, alt) >= 0.65,
-    );
+    const confusion = contextualMap.get(i);
 
-    if (dict) {
+    if (confusion) {
+      const expDict = TRICKY_WORD_DICTIONARY[confusion.expected];
+      flaggedTrickyWords.push(confusion.expected);
+      words.push({
+        spoken: confusion.heard,
+        expected: confusion.expected,
+        status: "missed",
+        ipa: expDict?.ipa,
+        syllables: expDict?.syllables,
+        tip: confusion.tip,
+      });
+      if (tips.length < 3) tips.push(confusion.tip);
+      continue;
+    }
+
+    const segConf = segmentConfMap.get(i);
+    if (typeof segConf === "number" && segConf >= 0 && segConf < 0.76) {
+      const status = segConf < 0.58 ? "missed" : "close";
+      const segTip =
+        dict?.tip ??
+        `This word sounded unclear (${Math.round(segConf * 100)}% clarity) — slow down and pronounce "${word}" crisply.`;
+      if (dict) flaggedTrickyWords.push(word);
+      words.push({
+        spoken: word,
+        expected: word,
+        status,
+        ipa: dict?.ipa,
+        syllables: dict?.syllables,
+        tip: segTip,
+      });
+      if (tips.length < 3) tips.push(segTip);
+      continue;
+    }
+
+    // Positional disagreement across ASR alternatives catches unclear words even when numeric confidence is absent.
+    let altConflict: string | undefined;
+    for (const altWords of altTokenLists) {
+      const altWord = altWords[i];
+      if (altWord && altWord !== word && wordSimilarity(word, altWord) >= 0.55) {
+        altConflict = altWord;
+        break;
+      }
+    }
+
+    if (altConflict) {
+      const altTip =
+        dict?.tip ??
+        `Heard ambiguously between "${word}" and "${altConflict}" — slow down and articulate the consonant/vowel cleanly.`;
+      if (dict) flaggedTrickyWords.push(word);
+      words.push({
+        spoken: altConflict,
+        expected: word,
+        status: "close",
+        ipa: dict?.ipa,
+        syllables: dict?.syllables,
+        tip: altTip,
+      });
+      if (tips.length < 3) tips.push(altTip);
+    } else if (dict) {
       flaggedTrickyWords.push(word);
       words.push({
         spoken: word,
@@ -787,23 +1211,6 @@ export function analyzeConversationSpeech(
       });
       if (tips.length < 3) {
         tips.push(`"${word}" (${dict.syllables}): ${dict.tip}`);
-      }
-    } else if (
-      typeof confidence === "number" &&
-      confidence > 0 &&
-      confidence < 0.78 &&
-      altConflict
-    ) {
-      words.push({
-        spoken: word,
-        expected: word,
-        status: "close",
-        tip: `Sounded close to "${altConflict}" — emphasize crisp consonant endings.`,
-      });
-      if (tips.length < 3) {
-        tips.push(
-          `"${word}" sounded close to "${altConflict}". Enunciate its ending slightly more.`,
-        );
       }
     } else {
       words.push({
@@ -818,13 +1225,15 @@ export function analyzeConversationSpeech(
   if (typeof confidence === "number" && confidence > 0) {
     score = Math.round(60 + Math.min(1, confidence) * 38);
   }
-  score -= grammarTips.length * 6;
+  const missedCount = words.filter((w) => w.status === "missed").length;
   const closeCount = words.filter((w) => w.status === "close").length;
+  score -= grammarTips.length * 6;
+  score -= missedCount * 8;
   score -= closeCount * 5;
   if (tokens.length <= 2) {
     score = Math.min(score, 85);
   }
-  score = Math.max(48, Math.min(99, score));
+  score = Math.max(45, Math.min(99, score));
 
   if (tips.length === 0 && grammarTips.length === 0) {
     tips.push(

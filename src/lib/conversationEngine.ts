@@ -2,6 +2,7 @@ import type {
   AccentId,
   ChatMessage,
   ConversationScenario,
+  GrammarTip,
   PronunciationReport,
   ScenarioId,
 } from "../types/lango.ts";
@@ -100,6 +101,7 @@ export function getScenarioById(id: ScenarioId): ConversationScenario {
 export interface TutorReplyResult {
   reply: string;
   naturalRephrase?: string;
+  grammarTips?: GrammarTip[];
   followUpHint: string;
 }
 
@@ -305,6 +307,7 @@ export function generateLocalTutorReply(
   return {
     reply: `${coachNote}${reply}`,
     naturalRephrase: report?.naturalRephrase,
+    grammarTips: report?.grammarTips,
     followUpHint: hint,
   };
 }
@@ -345,8 +348,8 @@ export async function generateTutorReply(params: {
   const systemPrompt = [
     `You are Lango, a warm, encouraging ${accentLabel} speaking coach in a "${scenario.title}" roleplay.`,
     `Keep your spoken reply natural, concise (2-3 sentences max), and always end with a question.`,
-    `If the learner made a grammar or phrasing slip, gently provide a natural rephrase.`,
-    `Respond ONLY with JSON: {"reply": string, "naturalRephrase": string | null, "followUpHint": string}.`,
+    `If the learner made ANY grammar, tense, article, preposition, or phrasing error, ALWAYS return the corrected full sentence in "naturalRephrase" and specific items in "grammarTips".`,
+    `Respond ONLY with JSON: {"reply": string, "naturalRephrase": string | null, "grammarTips": [{"original": string, "corrected": string, "explanation": string}], "followUpHint": string}.`,
     `Recent dialogue:\n${recentTurns}\nLearner just said: "${userText}"`,
   ].join("\n\n");
 
@@ -387,9 +390,24 @@ export async function generateTutorReply(params: {
       return generateLocalTutorReply(scenario.id, userText, turnIndex, report);
     }
 
+    const mergedTips: GrammarTip[] = [
+      ...(report?.grammarTips ?? []),
+      ...(Array.isArray(parsed.grammarTips)
+        ? parsed.grammarTips.filter(
+            (g): g is GrammarTip =>
+              Boolean(g?.original && g?.corrected && g?.explanation) &&
+              !(report?.grammarTips ?? []).some(
+                (existing) =>
+                  existing.original.toLowerCase() === g.original.toLowerCase(),
+              ),
+          )
+        : []),
+    ];
+
     return {
       reply: parsed.reply,
       naturalRephrase: parsed.naturalRephrase || report?.naturalRephrase,
+      grammarTips: mergedTips,
       followUpHint:
         parsed.followUpHint || "Respond in a full sentence with one extra detail.",
     };

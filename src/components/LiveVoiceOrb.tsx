@@ -41,7 +41,7 @@ interface LiveVoiceOrbProps {
 }
 
 const WAVE_WIDTH = 340;
-const WAVE_HEIGHT = 112;
+const WAVE_HEIGHT = 90;
 const WAVE_MID_Y = WAVE_HEIGHT / 2;
 const WAVE_SAMPLES = 48;
 
@@ -567,7 +567,7 @@ export function LiveVoiceOrb({
                 },
               ]}
             >
-              <Svg width={86} height={86} viewBox="0 0 86 86">
+              <Svg width={72} height={72} viewBox="0 0 86 86">
                 <Defs>
                   <RadialGradient
                     id="langoGlobeFill"
@@ -632,7 +632,7 @@ export function LiveVoiceOrb({
               <View pointerEvents="none" style={styles.orbIconOverlay}>
                 <Ionicons
                   name={palette.icon}
-                  size={24}
+                  size={22}
                   color={colors.onPrimary}
                 />
               </View>
@@ -704,8 +704,8 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       color: colors.ink,
     },
     stageCard: {
-      paddingTop: 10,
-      paddingBottom: 12,
+      paddingTop: 6,
+      paddingBottom: 8,
       paddingHorizontal: SPACING.lg,
       alignItems: "center",
       justifyContent: "center",
@@ -727,18 +727,18 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       alignItems: "center",
       justifyContent: "space-between",
       paddingHorizontal: SPACING.sm,
-      height: 98,
+      height: 78,
     },
     sideBtn: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderStrong,
       alignItems: "center",
       justifyContent: "center",
-      gap: 2,
+      gap: 1,
     },
     sideBtnActive: {
       backgroundColor: colors.primarySoft,
@@ -749,41 +749,41 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       borderColor: colors.primary,
     },
     sideLabel: {
-      fontSize: 10.5,
+      fontSize: 9.5,
       fontWeight: "700",
       color: colors.inkMuted,
     },
     orbTouchArea: {
-      width: 98,
-      height: 98,
+      width: 80,
+      height: 80,
       alignItems: "center",
       justifyContent: "center",
     },
     haloOuter: {
       position: "absolute",
-      width: 92,
-      height: 92,
-      borderRadius: 46,
+      width: 76,
+      height: 76,
+      borderRadius: 38,
     },
     orbitalRing: {
       position: "absolute",
-      width: 98,
-      height: 98,
-      borderRadius: 49,
+      width: 82,
+      height: 82,
+      borderRadius: 41,
       borderWidth: 1.4,
       borderStyle: "dashed",
       alignItems: "center",
       justifyContent: "flex-start",
     },
     orbitalDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      marginTop: -3,
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      marginTop: -2.5,
     },
     globeWrap: {
-      width: 86,
-      height: 86,
+      width: 72,
+      height: 72,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -793,10 +793,10 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       justifyContent: "center",
     },
     statusText: {
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: "700",
       letterSpacing: 0.2,
-      marginTop: 4,
+      marginTop: 2,
     },
     pressed: {
       opacity: 0.82,

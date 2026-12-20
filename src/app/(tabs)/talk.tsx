@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChatReportModal } from "../../components/ChatReportModal";
 import {
   LiveVoiceOrb,
   type LiveVoiceMode,
@@ -28,19 +30,28 @@ import {
   useSpeechCapture,
   type SpeechSessionEndReason,
 } from "../../hooks/useSpeechCapture";
+import { generateChatReport } from "../../lib/chatReport";
 import {
   generateTutorReply,
   getScenarioById,
   SCENARIOS,
 } from "../../lib/conversationEngine";
-import { analyzeConversationSpeech } from "../../lib/pronunciation";
+import {
+  analyzeConversationSpeech,
+  tokenizeWords,
+} from "../../lib/pronunciation";
 import {
   getThemeShadows,
   RADII,
   SPACING,
   type ThemeColors,
 } from "../../theme/tokens";
-import type { ChatMessage, ScenarioId } from "../../types/lango";
+import type {
+  ChatMessage,
+  ScenarioId,
+  SpeechWordSegment,
+  WordFeedback,
+} from "../../types/lango";
 
 const COACH_AVATAR = require("../../../assets/images/lango-coach-avatar.png");
 const MAX_CONSECUTIVE_SILENCE = 8;
@@ -54,6 +65,21 @@ function createOpeningMessage(scenarioId: ScenarioId): ChatMessage {
     timestamp: Date.now(),
     followUpHint: scenario.suggestedReplies[0],
   };
+}
+
+/** Matches display tokens to analyzer WordFeedback for clean inline highlighting. */
+function buildFeedbackLookup(
+  words: WordFeedback[],
+): Map<string, WordFeedback> {
+  const map = new Map<string, WordFeedback>();
+  for (const w of words) {
+    if (w.status === "correct") continue;
+    const spokenKey = w.spoken?.toLowerCase();
+    const expectedKey = w.expected?.toLowerCase();
+    if (spokenKey && spokenKey !== "—") map.set(spokenKey, w);
+    if (expectedKey) map.set(expectedKey, w);
+  }
+  return map;
 }
 
 export default function TalkScreen() {
@@ -80,11 +106,23 @@ export default function TalkScreen() {
   ]);
   const [isThinking, setIsThinking] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
+  const [showSetupModal, setShowSetupModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [typedInput, setTypedInput] = useState("");
   const [standbyPaused, setStandbyPaused] = useState(false);
+  const [expandedDetailsId, setExpandedDetailsId] = useState<string | null>(
+    null,
+  );
+  const [selectedWordInfo, setSelectedWordInfo] = useState<{
+    messageId: string;
+    feedback: WordFeedback;
+  } | null>(null);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scenario = getScenarioById(scenarioId);
+
+  const chatReport = useMemo(() => generateChatReport(messages), [messages]);
 
   // Refs for synchronous checks across async speech callbacks & timers.
   const messagesRef = useRef(messages);
@@ -169,24 +207,32 @@ export default function TalkScreen() {
   const handleUserSpeechOrText = useCallback(
     async (
       rawText: string,
-      meta?: { confidence?: number; alternatives?: string[]; audioUri?: string },
+      meta?: {
+        confidence?: number;
+        alternatives?: string[];
+        segments?: SpeechWordSegment[];
+        audioUri?: string;
+      },
     ) => {
       const cleaned = rawText.trim();
       if (!cleaned) return;
 
       clearAutoListenTimer();
       abortListeningRef.current();
+      setShowIdeas(false);
 
       const report = analyzeConversationSpeech(
         cleaned,
         meta?.confidence,
         meta?.alternatives ?? [],
+        meta?.segments ?? [],
       );
       const userTurnCount =
         messagesRef.current.filter((m) => m.role === "user").length + 1;
+      const userMsgId = `user-${Date.now()}`;
 
       const userMessage: ChatMessage = {
-        id: `user-${Date.now()}`,
+        id: userMsgId,
         role: "user",
         text: cleaned,
         timestamp: Date.now(),
@@ -219,7 +265,34 @@ export default function TalkScreen() {
         followUpHint: tutorResult.followUpHint,
       };
 
-      setMessages((prev) => [...prev, tutorMessage]);
+      // Merge any AI-detected grammar corrections back onto the user's message report.
+      setMessages((prev) => {
+        const updated = prev.map((m) => {
+          if (m.id !== userMsgId || !m.report) return m;
+          const mergedTips =
+            tutorResult.grammarTips && tutorResult.grammarTips.length > 0
+              ? tutorResult.grammarTips
+              : m.report.grammarTips;
+          const mergedRephrase =
+            tutorResult.naturalRephrase || m.report.naturalRephrase;
+          if (
+            mergedTips === m.report.grammarTips &&
+            mergedRephrase === m.report.naturalRephrase
+          ) {
+            return m;
+          }
+          return {
+            ...m,
+            report: {
+              ...m.report,
+              grammarTips: mergedTips,
+              naturalRephrase: mergedRephrase,
+            },
+          };
+        });
+        return [...updated, tutorMessage];
+      });
+
       setIsThinking(false);
       isThinkingRef.current = false;
 
@@ -285,6 +358,7 @@ export default function TalkScreen() {
       void handleUserSpeechOrText(result.transcript, {
         confidence: result.confidence,
         alternatives: result.alternatives,
+        segments: result.segments,
         audioUri: result.audioUri,
       });
     },
@@ -305,7 +379,11 @@ export default function TalkScreen() {
       isFocusedRef.current = true;
       consecutiveSilenceRef.current = 0;
 
-      if (autoListenRef.current && !showKeyboardRef.current && !standbyPausedRef.current) {
+      if (
+        autoListenRef.current &&
+        !showKeyboardRef.current &&
+        !standbyPausedRef.current
+      ) {
         if (!hasGreetedRef.current) {
           hasGreetedRef.current = true;
           const openingLine = messagesRef.current[0]?.text;
@@ -361,6 +439,10 @@ export default function TalkScreen() {
     clearError();
     consecutiveSilenceRef.current = 0;
     setStandbyPaused(false);
+    setShowSetupModal(false);
+    setShowIdeas(false);
+    setSelectedWordInfo(null);
+    setExpandedDetailsId(null);
     setScenarioId(nextId);
     const opening = createOpeningMessage(nextId);
     setMessages([opening]);
@@ -371,12 +453,25 @@ export default function TalkScreen() {
     });
   };
 
+  const handleOpenReport = () => {
+    clearAutoListenTimer();
+    abortListening();
+    void stopSpeech();
+    setShowReportModal(true);
+  };
+
+  const handleCloseReport = () => {
+    setShowReportModal(false);
+    if (autoListenRef.current && !standbyPausedRef.current && !showKeyboardRef.current) {
+      scheduleAutoListen(260);
+    }
+  };
+
   const handleOrbPress = async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     clearAutoListenTimer();
     clearError();
 
-    // Barge-in: interrupt Lango while speaking and immediately listen to the user.
     if (isSpeaking) {
       await stopSpeech();
       consecutiveSilenceRef.current = 0;
@@ -445,6 +540,16 @@ export default function TalkScreen() {
     void handleUserSpeechOrText(trimmed);
   };
 
+  const toggleSelectedWord = (messageId: string, feedback: WordFeedback) => {
+    setSelectedWordInfo((prev) =>
+      prev?.messageId === messageId &&
+      prev.feedback.expected === feedback.expected
+        ? null
+        : { messageId, feedback },
+    );
+    void replayAudioSafely(feedback.expected, 0.72);
+  };
+
   const isLiveActive = settings.autoListen && !standbyPaused;
   const orbMode: LiveVoiceMode = isThinking
     ? "thinking"
@@ -465,17 +570,6 @@ export default function TalkScreen() {
           ? colors.warning
           : colors.inkSoft;
 
-  const statusLabel =
-    orbMode === "listening"
-      ? "Listening"
-      : orbMode === "speaking"
-        ? "Speaking"
-        : orbMode === "thinking"
-          ? "Thinking"
-          : orbMode === "ready"
-            ? "Live"
-            : "Paused";
-
   const lastTutorMessage = [...messages]
     .reverse()
     .find((m) => m.role === "tutor");
@@ -486,79 +580,85 @@ export default function TalkScreen() {
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {/* Top Coach Header */}
+        {/* Ultra-Clean 1-Row Top Bar (reclaims >150px for the chat) */}
         <View style={styles.header}>
-          <View style={styles.coachRow}>
+          <View style={styles.headerLeft}>
             <View style={styles.avatarRing}>
               <Image source={COACH_AVATAR} style={styles.coachAvatar} />
+              <View
+                style={[styles.avatarStatusDot, { backgroundColor: statusColor }]}
+              />
             </View>
-            <View style={styles.coachMeta}>
-              <View style={styles.coachTitleRow}>
-                <Text style={styles.coachTitle}>Lango Live</Text>
-                <View style={styles.statusPill}>
-                  <View
-                    style={[styles.statusDot, { backgroundColor: statusColor }]}
-                  />
-                  <Text style={[styles.statusLabel, { color: statusColor }]}>
-                    {statusLabel}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.coachSub} numberOfLines={1}>
-                {scenario.subtitle}
+            <Pressable
+              onPress={() => setShowSetupModal(true)}
+              style={({ pressed }) => [
+                styles.scenarioDropdown,
+                pressed && styles.pressed,
+              ]}
+              accessibilityLabel="Change scenario and voice"
+            >
+              <Text style={styles.scenarioDropdownText} numberOfLines={1}>
+                {scenario.title}
               </Text>
-            </View>
+              <Ionicons
+                name="chevron-down"
+                size={13}
+                color={colors.inkMuted}
+              />
+            </Pressable>
+          </View>
+
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={handleOpenReport}
+              style={({ pressed }) => [
+                styles.reportPill,
+                pressed && styles.pressed,
+              ]}
+              accessibilityLabel="Open English chat report"
+            >
+              <Ionicons
+                name="stats-chart"
+                size={13}
+                color={colors.primaryText}
+              />
+              <Text style={styles.reportPillText}>
+                {chatReport.turnsCount > 0
+                  ? `${chatReport.overallScore}%`
+                  : "Report"}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setShowIdeas((v) => !v)}
+              style={({ pressed }) => [
+                styles.iconBtn,
+                showIdeas && styles.iconBtnActive,
+                pressed && styles.pressed,
+              ]}
+              accessibilityLabel="Toggle reply ideas"
+            >
+              <Ionicons
+                name={showIdeas ? "bulb" : "bulb-outline"}
+                size={17}
+                color={showIdeas ? colors.accent : colors.inkMuted}
+              />
+            </Pressable>
+
             <Pressable
               onPress={() => switchScenario(scenarioId)}
               style={({ pressed }) => [
-                styles.resetBtn,
+                styles.iconBtn,
                 pressed && styles.pressed,
               ]}
               accessibilityLabel="Restart conversation"
             >
-              <Ionicons name="refresh" size={18} color={colors.ink} />
+              <Ionicons name="refresh" size={17} color={colors.inkMuted} />
             </Pressable>
           </View>
-
-          <VoiceQuickBar />
-
-          {/* Scenario Picker */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.scenarioScroll}
-          >
-            {SCENARIOS.map((item) => {
-              const active = item.id === scenarioId;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => switchScenario(item.id)}
-                  style={[
-                    styles.scenarioChip,
-                    active && styles.scenarioChipActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={item.icon as keyof typeof Ionicons.glyphMap}
-                    size={14}
-                    color={active ? colors.onPrimary : colors.inkMuted}
-                  />
-                  <Text
-                    style={[
-                      styles.scenarioText,
-                      active && styles.scenarioTextActive,
-                    ]}
-                  >
-                    {item.title}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
         </View>
 
-        {/* Conversation Timeline */}
+        {/* Full-Height Conversation Timeline */}
         <ScrollView
           ref={scrollRef}
           style={styles.timeline}
@@ -567,20 +667,16 @@ export default function TalkScreen() {
         >
           {messages.map((msg) => {
             const isTutor = msg.role === "tutor";
-            return (
-              <View
-                key={msg.id}
-                style={[
-                  styles.bubbleWrap,
-                  isTutor ? styles.bubbleLeft : styles.bubbleRight,
-                ]}
-              >
-                {isTutor ? (
+            if (isTutor) {
+              return (
+                <View
+                  key={msg.id}
+                  style={[styles.bubbleWrap, styles.bubbleLeft]}
+                >
                   <View
                     style={[styles.bubble, styles.tutorBubble, shadows.card]}
                   >
                     <Text style={styles.bubbleText}>{msg.text}</Text>
-
                     <View style={styles.bubbleActions}>
                       <Pressable
                         onPress={() => void replayAudioSafely(msg.text)}
@@ -588,7 +684,7 @@ export default function TalkScreen() {
                       >
                         <Ionicons
                           name="volume-high"
-                          size={14}
+                          size={13}
                           color={colors.primaryText}
                         />
                         <Text style={styles.listenPillText}>Play</Text>
@@ -599,45 +695,280 @@ export default function TalkScreen() {
                       >
                         <Ionicons
                           name="hourglass-outline"
-                          size={14}
+                          size={13}
                           color={colors.primaryText}
                         />
                         <Text style={styles.listenPillText}>Slow</Text>
                       </Pressable>
                     </View>
                   </View>
-                ) : (
-                  <LinearGradient
-                    colors={colors.userBubbleGradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.bubble, styles.userBubble, shadows.card]}
-                  >
-                    <Text style={[styles.bubbleText, styles.userBubbleText]}>
-                      {msg.text}
-                    </Text>
+                </View>
+              );
+            }
 
-                    <View style={styles.bubbleActions}>
+            // User bubble with inline pronunciation highlighting & sleek correction card
+            const report = msg.report;
+            const feedbackLookup = report
+              ? buildFeedbackLookup(report.words)
+              : new Map<string, WordFeedback>();
+            const displayWords = msg.text.split(/(\s+)/);
+            const urgentPronWords = (report?.words ?? []).filter(
+              (w) => w.status === "missed" || w.status === "close",
+            );
+            const hasGrammarFix = Boolean(
+              report && report.grammarTips.length > 0 && report.naturalRephrase,
+            );
+            const activeWord =
+              selectedWordInfo?.messageId === msg.id
+                ? selectedWordInfo.feedback
+                : null;
+            const detailsOpen = expandedDetailsId === msg.id;
+
+            return (
+              <View
+                key={msg.id}
+                style={[styles.bubbleWrap, styles.bubbleRight]}
+              >
+                <LinearGradient
+                  colors={colors.userBubbleGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.bubble, styles.userBubble, shadows.card]}
+                >
+                  <Text style={styles.userBubbleText}>
+                    {displayWords.map((part, idx) => {
+                      if (/^\s+$/.test(part)) {
+                        return <Text key={idx}>{part}</Text>;
+                      }
+                      const norm = tokenizeWords(part)[0];
+                      const fb = norm ? feedbackLookup.get(norm) : undefined;
+                      if (!fb) {
+                        return <Text key={idx}>{part}</Text>;
+                      }
+                      const markStyle =
+                        fb.status === "missed"
+                          ? styles.inlineMissed
+                          : fb.status === "close"
+                            ? styles.inlineClose
+                            : styles.inlineTip;
+                      return (
+                        <Text
+                          key={idx}
+                          onPress={() => toggleSelectedWord(msg.id, fb)}
+                          style={[styles.inlineMarkedBase, markStyle]}
+                        >
+                          {part}
+                        </Text>
+                      );
+                    })}
+                  </Text>
+
+                  <View style={styles.userFooterRow}>
+                    {report && (
+                      <View style={styles.inlineScorePill}>
+                        <Text style={styles.inlineScoreText}>
+                          {report.score}%
+                        </Text>
+                      </View>
+                    )}
+
+                    <Pressable
+                      onPress={() => void replayAudioSafely(msg.text, 0.88)}
+                      style={styles.userListenPill}
+                    >
+                      <Ionicons
+                        name="volume-medium"
+                        size={13}
+                        color={colors.onPrimary}
+                      />
+                      <Text style={styles.userListenText}>Native</Text>
+                    </Pressable>
+
+                    {msg.audioUri && (
+                      <RecordedAudioButton uri={msg.audioUri} label="Me" />
+                    )}
+
+                    {report && (
                       <Pressable
-                        onPress={() => void replayAudioSafely(msg.text, 0.88)}
+                        onPress={() =>
+                          setExpandedDetailsId(detailsOpen ? null : msg.id)
+                        }
                         style={styles.userListenPill}
+                      >
+                        <Text style={styles.userListenText}>
+                          {detailsOpen ? "Less" : "Details"}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </LinearGradient>
+
+                {/* Direct Grammar Correction Card */}
+                {hasGrammarFix && report?.naturalRephrase && (
+                  <View style={styles.correctionStrip}>
+                    <View style={styles.correctionTop}>
+                      <View style={styles.correctionBadge}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={13}
+                          color={colors.successText}
+                        />
+                        <Text style={styles.correctionBadgeText}>
+                          Better English
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() =>
+                          void replayAudioSafely(report.naturalRephrase!, 0.88)
+                        }
+                        style={styles.correctionListenBtn}
+                      >
+                        <Ionicons
+                          name="volume-high"
+                          size={13}
+                          color={colors.successText}
+                        />
+                        <Text style={styles.correctionListenText}>Listen</Text>
+                      </Pressable>
+                    </View>
+                    <Text style={styles.correctionSentence}>
+                      “{report.naturalRephrase}”
+                    </Text>
+                    {report.grammarTips[0]?.explanation && (
+                      <Text style={styles.correctionExplain}>
+                        {report.grammarTips[0].explanation}
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                {/* Compact 1-Line Pronunciation Alert Pill */}
+                {urgentPronWords.length > 0 && !activeWord && (
+                  <Pressable
+                    onPress={() =>
+                      toggleSelectedWord(msg.id, urgentPronWords[0])
+                    }
+                    style={[
+                      styles.pronAlertStrip,
+                      urgentPronWords[0].status === "missed"
+                        ? styles.pronAlertMissed
+                        : styles.pronAlertClose,
+                    ]}
+                  >
+                    <Ionicons
+                      name="alert-circle"
+                      size={14}
+                      color={
+                        urgentPronWords[0].status === "missed"
+                          ? colors.dangerText
+                          : colors.warningText
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.pronAlertText,
+                        {
+                          color:
+                            urgentPronWords[0].status === "missed"
+                              ? colors.dangerText
+                              : colors.warningText,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Pronunciation: tap “{urgentPronWords[0].expected}”
+                      {urgentPronWords.length > 1
+                        ? ` (+${urgentPronWords.length - 1})`
+                        : ""}{" "}
+                      to fix
+                    </Text>
+                    <Ionicons
+                      name="volume-high-outline"
+                      size={14}
+                      color={
+                        urgentPronWords[0].status === "missed"
+                          ? colors.dangerText
+                          : colors.warningText
+                      }
+                    />
+                  </Pressable>
+                )}
+
+                {/* Tapped Word Pronunciation Inspector */}
+                {activeWord && (
+                  <View style={styles.wordInspector}>
+                    <View style={styles.wordInspectorTop}>
+                      <View style={styles.wordInspectorMeta}>
+                        <Text style={styles.wordInspectorWord}>
+                          {activeWord.expected}
+                        </Text>
+                        {activeWord.syllables && (
+                          <Text style={styles.wordInspectorSyl}>
+                            {activeWord.syllables}
+                          </Text>
+                        )}
+                        {activeWord.ipa && (
+                          <Text style={styles.wordInspectorIpa}>
+                            {activeWord.ipa}
+                          </Text>
+                        )}
+                      </View>
+                      <Pressable
+                        onPress={() => setSelectedWordInfo(null)}
+                        hitSlop={8}
+                      >
+                        <Ionicons
+                          name="close"
+                          size={15}
+                          color={colors.inkSoft}
+                        />
+                      </Pressable>
+                    </View>
+                    {activeWord.spoken &&
+                      activeWord.spoken !== activeWord.expected &&
+                      activeWord.spoken !== "—" && (
+                        <Text style={styles.wordInspectorHeard}>
+                          Heard as “{activeWord.spoken}”
+                        </Text>
+                      )}
+                    <Text style={styles.wordInspectorTip}>
+                      {activeWord.tip ??
+                        `Practice saying "${activeWord.expected}" slowly.`}
+                    </Text>
+                    <View style={styles.wordInspectorActions}>
+                      <Pressable
+                        onPress={() =>
+                          void replayAudioSafely(activeWord.expected, 0.65)
+                        }
+                        style={styles.miniPlayBtn}
+                      >
+                        <Ionicons
+                          name="hourglass-outline"
+                          size={12}
+                          color={colors.primaryText}
+                        />
+                        <Text style={styles.miniPlayText}>0.65x</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          void replayAudioSafely(activeWord.expected, 0.95)
+                        }
+                        style={styles.miniPlayBtn}
                       >
                         <Ionicons
                           name="volume-medium"
-                          size={14}
-                          color={colors.onPrimary}
+                          size={13}
+                          color={colors.primaryText}
                         />
-                        <Text style={styles.userListenText}>Hear Native</Text>
+                        <Text style={styles.miniPlayText}>Normal</Text>
                       </Pressable>
-                      {msg.audioUri && (
-                        <RecordedAudioButton uri={msg.audioUri} />
-                      )}
                     </View>
-                  </LinearGradient>
+                  </View>
                 )}
 
-                {!isTutor && msg.report && (
-                  <PronunciationCard report={msg.report} compact />
+                {/* Full PronunciationCard only when expanded */}
+                {detailsOpen && report && (
+                  <PronunciationCard report={report} compact />
                 )}
               </View>
             );
@@ -659,43 +990,45 @@ export default function TalkScreen() {
           <View style={styles.errorBanner}>
             <Ionicons
               name="information-circle"
-              size={16}
+              size={15}
               color={colors.warning}
             />
             <Text style={styles.errorText}>{errorMessage}</Text>
             <Pressable onPress={clearError}>
-              <Ionicons name="close" size={16} color={colors.inkMuted} />
+              <Ionicons name="close" size={15} color={colors.inkMuted} />
             </Pressable>
           </View>
         )}
 
-        {/* Quick Reply Ideas */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.suggestionsRow}
-        >
-          {lastTutorMessage?.followUpHint && (
-            <View style={styles.hintChip}>
-              <Ionicons name="bulb" size={13} color={colors.accent} />
-              <Text style={styles.hintChipText}>
-                {lastTutorMessage.followUpHint}
-              </Text>
-            </View>
-          )}
-          {scenario.suggestedReplies.map((reply) => (
-            <Pressable
-              key={reply}
-              onPress={() => void handleUserSpeechOrText(reply)}
-              style={({ pressed }) => [
-                styles.replyChip,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.replyChipText}>{reply}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        {/* On-Demand Reply Ideas (hidden by default so chat stays uncluttered) */}
+        {showIdeas && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestionsRow}
+          >
+            {lastTutorMessage?.followUpHint && (
+              <View style={styles.hintChip}>
+                <Ionicons name="bulb" size={12} color={colors.accent} />
+                <Text style={styles.hintChipText}>
+                  {lastTutorMessage.followUpHint}
+                </Text>
+              </View>
+            )}
+            {scenario.suggestedReplies.map((reply) => (
+              <Pressable
+                key={reply}
+                onPress={() => void handleUserSpeechOrText(reply)}
+                style={({ pressed }) => [
+                  styles.replyChip,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.replyChipText}>{reply}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
 
         {/* Optional Keyboard Input */}
         {showKeyboard && (
@@ -715,7 +1048,7 @@ export default function TalkScreen() {
           </View>
         )}
 
-        {/* Interactive 3D Globe & Voice Wavelength Stage */}
+        {/* Sleek Interactive 3D Globe & Voice Wavelength Stage */}
         <LiveVoiceOrb
           mode={orbMode}
           volume={volume}
@@ -725,6 +1058,93 @@ export default function TalkScreen() {
           onPressOrb={() => void handleOrbPress()}
           onToggleKeyboard={handleToggleKeyboard}
           onToggleLive={handleToggleLive}
+        />
+
+        {/* Scenario & Voice Setup Modal */}
+        <Modal
+          visible={showSetupModal}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setShowSetupModal(false)}
+        >
+          <Pressable
+            style={styles.modalBackdrop}
+            onPress={() => setShowSetupModal(false)}
+          >
+            <Pressable
+              style={[styles.setupSheet, shadows.card]}
+              onPress={() => {}}
+            >
+              <View style={styles.setupHeader}>
+                <Text style={styles.setupTitle}>Conversation Setup</Text>
+                <Pressable
+                  onPress={() => setShowSetupModal(false)}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={20} color={colors.inkMuted} />
+                </Pressable>
+              </View>
+
+              <VoiceQuickBar />
+
+              <Text style={styles.setupSectionLabel}>Choose Scenario</Text>
+              <View style={styles.setupGrid}>
+                {SCENARIOS.map((item) => {
+                  const active = item.id === scenarioId;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => switchScenario(item.id)}
+                      style={[
+                        styles.setupCard,
+                        active && styles.setupCardActive,
+                      ]}
+                    >
+                      <View style={styles.setupCardTop}>
+                        <Ionicons
+                          name={item.icon as keyof typeof Ionicons.glyphMap}
+                          size={18}
+                          color={active ? colors.onPrimary : colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.setupLevel,
+                            active && { color: "rgba(255,255,255,0.8)" },
+                          ]}
+                        >
+                          {item.level}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.setupCardTitle,
+                          active && { color: colors.onPrimary },
+                        ]}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.setupCardSub,
+                          active && { color: "rgba(255,255,255,0.85)" },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {item.subtitle}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
+
+        {/* Full Chat English Report Modal */}
+        <ChatReportModal
+          visible={showReportModal}
+          report={chatReport}
+          onClose={handleCloseReport}
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -741,129 +1161,120 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       flex: 1,
     },
     header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       backgroundColor: colors.bgElevated,
-      paddingHorizontal: SPACING.lg,
-      paddingTop: SPACING.sm,
-      paddingBottom: SPACING.sm + 2,
+      paddingHorizontal: SPACING.md + 2,
+      paddingVertical: 9,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
       gap: SPACING.sm,
     },
-    coachRow: {
+    headerLeft: {
+      flex: 1,
       flexDirection: "row",
       alignItems: "center",
-      gap: SPACING.sm + 2,
+      gap: 9,
     },
     avatarRing: {
-      padding: 2,
-      borderRadius: 24,
+      position: "relative",
+      padding: 1.5,
+      borderRadius: 20,
       borderWidth: 1.5,
       borderColor: colors.primary,
-      backgroundColor: colors.primarySoft,
     },
     coachAvatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
     },
-    coachMeta: {
-      flex: 1,
-      gap: 2,
+    avatarStatusDot: {
+      position: "absolute",
+      right: -1,
+      bottom: -1,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      borderWidth: 1.5,
+      borderColor: colors.bgElevated,
     },
-    coachTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-    },
-    coachTitle: {
-      fontSize: 17,
-      fontWeight: "800",
-      color: colors.ink,
-      letterSpacing: -0.2,
-    },
-    statusPill: {
+    scenarioDropdown: {
+      flexShrink: 1,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.borderStrong,
       borderRadius: RADII.pill,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-    },
-    statusDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 3.5,
-    },
-    statusLabel: {
-      fontSize: 11,
-      fontWeight: "700",
-    },
-    coachSub: {
-      fontSize: 12,
-      color: colors.inkMuted,
-    },
-    resetBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colors.surface,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    scenarioScroll: {
-      gap: 8,
-      paddingVertical: 2,
-    },
-    scenarioChip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: RADII.pill,
-      paddingHorizontal: 12,
+      paddingHorizontal: 11,
       paddingVertical: 6,
     },
-    scenarioChipActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    scenarioText: {
-      fontSize: 12.5,
+    scenarioDropdownText: {
+      fontSize: 13.5,
       fontWeight: "700",
-      color: colors.inkMuted,
+      color: colors.ink,
     },
-    scenarioTextActive: {
-      color: colors.onPrimary,
+    headerRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    reportPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: isDark ? "rgba(20,184,166,0.35)" : "#99F6E4",
+      borderRadius: RADII.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    reportPillText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.primaryText,
+    },
+    iconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    iconBtnActive: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
     },
     timeline: {
       flex: 1,
     },
     timelineContent: {
-      padding: SPACING.lg,
+      paddingHorizontal: SPACING.md + 2,
+      paddingTop: SPACING.md,
       paddingBottom: SPACING.md,
       gap: SPACING.md,
     },
     bubbleWrap: {
-      maxWidth: "92%",
+      maxWidth: "88%",
     },
     bubbleLeft: {
       alignSelf: "flex-start",
     },
     bubbleRight: {
       alignSelf: "flex-end",
-      width: "92%",
+      maxWidth: "90%",
     },
     bubble: {
       borderRadius: RADII.lg,
-      padding: SPACING.md,
-      gap: SPACING.sm,
+      paddingHorizontal: SPACING.md + 2,
+      paddingVertical: SPACING.sm + 3,
+      gap: 7,
     },
     tutorBubble: {
       backgroundColor: colors.surface,
@@ -881,12 +1292,50 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       fontWeight: "500",
     },
     userBubbleText: {
+      fontSize: 15,
+      lineHeight: 23,
       color: colors.onPrimary,
+      fontWeight: "500",
+    },
+    inlineMarkedBase: {
+      fontWeight: "800",
+    },
+    inlineMissed: {
+      backgroundColor: "rgba(239, 68, 68, 0.38)",
+      textDecorationLine: "underline",
+      color: "#FEE2E2",
+    },
+    inlineClose: {
+      backgroundColor: "rgba(245, 158, 11, 0.35)",
+      textDecorationLine: "underline",
+      color: "#FEF3C7",
+    },
+    inlineTip: {
+      textDecorationLine: "underline",
+      color: "#CCFBF1",
     },
     bubbleActions: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 8,
+      gap: 6,
+    },
+    userFooterRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 2,
+    },
+    inlineScorePill: {
+      backgroundColor: "rgba(0, 0, 0, 0.22)",
+      borderRadius: RADII.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    inlineScoreText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: "#FFFFFF",
     },
     listenPill: {
       flexDirection: "row",
@@ -894,11 +1343,11 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       gap: 4,
       backgroundColor: colors.primarySoft,
       paddingHorizontal: 10,
-      paddingVertical: 5,
+      paddingVertical: 4,
       borderRadius: RADII.pill,
     },
     listenPillText: {
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: "700",
       color: colors.primaryText,
     },
@@ -906,15 +1355,159 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      backgroundColor: "rgba(255, 255, 255, 0.2)",
-      paddingHorizontal: 10,
-      paddingVertical: 5,
+      backgroundColor: "rgba(255, 255, 255, 0.18)",
+      paddingHorizontal: 9,
+      paddingVertical: 4,
       borderRadius: RADII.pill,
     },
     userListenText: {
-      fontSize: 12,
+      fontSize: 11.5,
       fontWeight: "700",
       color: colors.onPrimary,
+    },
+    correctionStrip: {
+      marginTop: 6,
+      backgroundColor: colors.successSoft,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+      borderRadius: RADII.md,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: SPACING.sm,
+      gap: 3,
+    },
+    correctionTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    correctionBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    correctionBadgeText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.successText,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    correctionListenBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      backgroundColor: isDark ? "rgba(34,197,94,0.16)" : "#FFFFFF",
+      borderRadius: RADII.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    correctionListenText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.successText,
+    },
+    correctionSentence: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: colors.ink,
+      lineHeight: 19,
+    },
+    correctionExplain: {
+      fontSize: 11.5,
+      color: colors.inkMuted,
+      lineHeight: 16,
+    },
+    pronAlertStrip: {
+      marginTop: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      paddingHorizontal: 11,
+      paddingVertical: 5,
+      alignSelf: "flex-end",
+    },
+    pronAlertMissed: {
+      backgroundColor: colors.dangerSoft,
+      borderColor: colors.dangerBorder,
+    },
+    pronAlertClose: {
+      backgroundColor: colors.warningSoft,
+      borderColor: colors.warningBorder,
+    },
+    pronAlertText: {
+      fontSize: 11.5,
+      fontWeight: "700",
+      flexShrink: 1,
+    },
+    wordInspector: {
+      marginTop: 6,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: RADII.md,
+      padding: SPACING.sm + 2,
+      gap: 4,
+    },
+    wordInspectorTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    wordInspectorMeta: {
+      flex: 1,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 6,
+    },
+    wordInspectorWord: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: colors.ink,
+      textTransform: "capitalize",
+    },
+    wordInspectorSyl: {
+      fontSize: 11.5,
+      fontWeight: "700",
+      color: colors.accentText,
+    },
+    wordInspectorIpa: {
+      fontSize: 11.5,
+      fontWeight: "600",
+      color: colors.indigoText,
+    },
+    wordInspectorHeard: {
+      fontSize: 11.5,
+      fontWeight: "600",
+      color: colors.warningText,
+    },
+    wordInspectorTip: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.inkMuted,
+    },
+    wordInspectorActions: {
+      flexDirection: "row",
+      gap: 6,
+      marginTop: 2,
+    },
+    miniPlayBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: RADII.pill,
+    },
+    miniPlayText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.primaryText,
     },
     thinkingRow: {
       flexDirection: "row",
@@ -933,10 +1526,10 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       backgroundColor: colors.warningSoft,
       borderWidth: 1,
       borderColor: colors.warningBorder,
-      marginHorizontal: SPACING.lg,
-      marginBottom: SPACING.xs,
+      marginHorizontal: SPACING.md + 2,
+      marginBottom: 4,
       paddingHorizontal: SPACING.md,
-      paddingVertical: SPACING.sm,
+      paddingVertical: 7,
       borderRadius: RADII.sm,
     },
     errorText: {
@@ -946,10 +1539,10 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       color: colors.warningText,
     },
     suggestionsRow: {
-      paddingHorizontal: SPACING.lg,
+      paddingHorizontal: SPACING.md + 2,
       paddingVertical: 6,
       gap: 8,
-      maxHeight: 46,
+      maxHeight: 44,
     },
     hintChip: {
       flexDirection: "row",
@@ -959,7 +1552,7 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       borderWidth: 1,
       borderColor: isDark ? "rgba(251,146,60,0.3)" : "#FDBA74",
       paddingHorizontal: 11,
-      paddingVertical: 6,
+      paddingVertical: 5,
       borderRadius: RADII.pill,
     },
     hintChipText: {
@@ -972,7 +1565,7 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       borderWidth: 1,
       borderColor: colors.borderStrong,
       paddingHorizontal: 12,
-      paddingVertical: 6,
+      paddingVertical: 5,
       borderRadius: RADII.pill,
     },
     replyChipText: {
@@ -984,8 +1577,8 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      paddingHorizontal: SPACING.lg,
-      paddingBottom: SPACING.xs,
+      paddingHorizontal: SPACING.md + 2,
+      paddingBottom: 6,
       paddingTop: 2,
     },
     textInput: {
@@ -994,21 +1587,90 @@ function createStyles(colors: ThemeColors, isDark: boolean) {
       borderWidth: 1,
       borderColor: colors.borderStrong,
       borderRadius: RADII.pill,
-      paddingHorizontal: 15,
-      paddingVertical: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
       fontSize: 14,
       color: colors.ink,
     },
     sendBtn: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.58)",
+      justifyContent: "center",
+      padding: SPACING.lg,
+    },
+    setupSheet: {
+      backgroundColor: colors.bgElevated,
+      borderRadius: RADII.xl,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      padding: SPACING.lg,
+      gap: SPACING.md,
+    },
+    setupHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    setupTitle: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    setupSectionLabel: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.inkMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.6,
+    },
+    setupGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    setupCard: {
+      width: "48.4%",
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      padding: SPACING.sm + 3,
+      gap: 4,
+    },
+    setupCardActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    setupCardTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    setupLevel: {
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: colors.inkSoft,
+    },
+    setupCardTitle: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: colors.ink,
+    },
+    setupCardSub: {
+      fontSize: 11,
+      lineHeight: 15,
+      color: colors.inkMuted,
+    },
     pressed: {
-      opacity: 0.85,
+      opacity: 0.84,
     },
   });
 }

@@ -64,6 +64,48 @@ export interface PronunciationReport {
   flaggedTrickyWords: string[];
 }
 
+export type CefrLevel = "A2" | "B1" | "B2" | "C1";
+
+export interface SpeechWordSegment {
+  segment: string;
+  confidence: number;
+}
+
+export interface ChatCorrectionItem {
+  id: string;
+  originalSentence: string;
+  correctedSentence: string;
+  tips: GrammarTip[];
+}
+
+export interface ChatPronunciationItem {
+  word: string;
+  heard?: string;
+  status: WordFeedbackStatus;
+  ipa?: string;
+  syllables?: string;
+  tip: string;
+  count: number;
+}
+
+export interface ChatSessionReport {
+  overallScore: number;
+  cefrLevel: CefrLevel;
+  cefrLabel: string;
+  verdict: string;
+  grammarScore: number;
+  pronunciationScore: number;
+  fluencyScore: number;
+  turnsCount: number;
+  totalWords: number;
+  uniqueWords: number;
+  avgWordsPerTurn: number;
+  corrections: ChatCorrectionItem[];
+  pronunciationFocus: ChatPronunciationItem[];
+  strengths: string[];
+  nextSteps: string[];
+}
+
 export interface ChatMessage {
   id: string;
   role: "tutor" | "user";

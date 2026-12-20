@@ -3,12 +3,13 @@ import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from "expo-speech-recognition";
-import type { AccentId } from "../types/lango.ts";
+import type { AccentId, SpeechWordSegment } from "../types/lango.ts";
 
 export interface SpeechCaptureResult {
   transcript: string;
   confidence: number;
   alternatives: string[];
+  segments?: SpeechWordSegment[];
   audioUri?: string;
 }
 
@@ -105,6 +106,16 @@ export function useSpeechCapture({
 
     setInterimTranscript(transcript);
     if (event.isFinal) {
+      const segments: SpeechWordSegment[] | undefined =
+        Array.isArray(primary?.segments) && primary.segments.length > 0
+          ? primary.segments
+              .filter((s) => Boolean(s?.segment?.trim()))
+              .map((s) => ({
+                segment: s.segment.trim(),
+                confidence:
+                  typeof s.confidence === "number" ? s.confidence : -1,
+              }))
+          : undefined;
       pendingResultRef.current = {
         transcript,
         confidence:
@@ -115,6 +126,7 @@ export function useSpeechCapture({
           .slice(1, 4)
           .map((r) => r.transcript?.trim())
           .filter((t): t is string => Boolean(t)),
+        segments,
       };
       // If audio recording isn't persisting, emit immediately; otherwise wait briefly for audioend.
       if (!persistAudio || !ExpoSpeechRecognitionModule.supportsRecording()) {
